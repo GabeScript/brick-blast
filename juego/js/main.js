@@ -55,7 +55,7 @@ function refresh() {
     $('backupInfo').textContent = `${newLevels() === 1 ? 'Has superado 1 nivel' : `Has superado ${newLevels()} niveles`} desde tu última copia.`;
     $('music').textContent = `Música: ${save.music ? 'activada' : 'desactivada'}`;
     $('sound').textContent = `Efectos: ${save.sound ? 'activado' : 'desactivado'}`;
-    $('stats').textContent = `Niveles: ${save.stars.length} · Estrellas: ${save.stars.reduce((a, b) => a + b, 0)} · Ladrillos rotos: ${save.broken} · Mejor tiro: ${save.combo} ladrillos · Récord infinito: ola ${save.best}`;
+    drawSettings();
   } else if (screen === 'game') drawHud();
 }
 
@@ -106,6 +106,54 @@ function drawAlbum() {
 }
 
 let dailyTab = 0;
+let setTab = 0;
+function drawSettings() {
+  $('setTabs').replaceChildren(...['Opciones', 'Ayuda', 'Copia'].map((t, i) => {
+    const b = el('button', { className: i === setTab ? 'on' : '', onclick: () => { setTab = i; sfx.tap(); refresh(); } }, t, i === 2 && newLevels() >= 10 ? el('b', { textContent: ' ●' }) : '');
+    b.setAttribute('aria-pressed', i === setTab);
+    return b;
+  }));
+  for (const p of document.querySelectorAll('#settings [data-tab]')) p.hidden = +p.dataset.tab !== setTab;
+  const stat = (n, label) => el('div', {}, el('b', { textContent: n.toLocaleString('es') }), label);
+  $('stats').replaceChildren(stat(save.stars.length, 'niveles'), stat(save.stars.reduce((a, b) => a + b, 0), 'estrellas'), stat(save.broken, 'ladrillos rotos'),
+    stat(save.combo, 'en un solo tiro'), stat(save.best, 'olas en Infinito'), stat(collected(save), 'dibujos'));
+  if (setTab === 1 && !$('helpList').childElementCount) drawHelp();
+}
+
+// Ayuda con los mismos dibujos del juego.
+const HELP = [
+  [{ t: 'b', hp: 7, max: 7 }, 'Ladrillo', 'Cada golpe le quita 1 a su número. Al llegar a 0, se rompe.'],
+  [null, 'Tu turno', 'Arrastra para apuntar y suelta. Después todo baja una fila: si un ladrillo cruza la línea de abajo, pierdes.'],
+  [{ t: '+' }, 'Bola extra', 'Te da una bola más para el resto de la partida.'],
+  [{ t: '$' }, 'Moneda', 'Sirve para comprar ayudas y cosas de la tienda.'],
+  [{ t: 'x', hp: 9, max: 9 }, 'Bomba', 'Al romperse, daña a los ladrillos que la rodean.'],
+  [{ t: 'h' }, 'Láser', 'Cada bola que lo toca golpea toda la fila o columna que marcan las flechas.'],
+  [{ t: 'k', hp: 30, max: 30 }, 'Cofre', 'Aguanta mucho, pero suelta 5 monedas. Sale cada 10 olas en Infinito.'],
+  [{ t: 'B', c: 0, r: 0, w: 3, h: 2, hp: 80, max: 100 }, 'Jefe', 'Niveles 10, 20, 30… No baja, pero invoca filas. Cada 3 tiros prepara un ataque: golpéalo lo suficiente y lo evitas.'],
+  ['tiros', 'Reto de tiros', 'Niveles 5, 15, 25… Nada baja, pero los tiros están contados.'],
+  ['dibujo', 'Dibujo', 'Niveles 8, 13, 18… El tablero solo baja cada 2 tiros.'],
+  ['ayudas', 'Ayudas', 'Con monedas puedes duplicar las bolas, romper un ladrillo con el martillo o quitar la fila de abajo.'],
+];
+function helpIcon(what) {
+  const boss = what?.t === 'B', cv = el('canvas', { width: boss ? 300 : 200, height: 200 });
+  if (what === 'dibujo') return paintPicture(cv, PICTURES[1], true);
+  const v = new Renderer(cv), x = v.cx;
+  v.k = boss ? 1 : 2; v.sprites = new Map();
+  x.scale(v.k, v.k); x.textAlign = 'center'; x.textBaseline = 'middle';
+  if (boss) v.boss(what, 10, 0);
+  else if (what?.hp) v.brick({ c: 0, ...what }, 0, 0, 9, 0);
+  else if (what?.t) v.item({ c: 0, ...what }, 50, 50);
+  else {
+    x.fillStyle = '#fff4d6';
+    if (what) { x.font = '900 46px ui-rounded, system-ui, sans-serif'; x.fillText(what === 'tiros' ? '×5' : '×2', 50, 52); }
+    else for (let i = 0; i < 5; i++) { x.globalAlpha = 1 - i * 0.18; x.beginPath(); x.arc(24 + i * 13, 82 - i * 16, i ? 6 : 12, 0, 7); x.fill(); }
+  }
+  return cv;
+}
+function drawHelp() {
+  $('helpList').replaceChildren(...HELP.map(([what, name, text]) => el('div', { className: 'tip' }, helpIcon(what), el('div', {}, el('strong', { textContent: name }), el('small', { textContent: text })))));
+}
+
 function drawDaily() {
   const d = save.daily, g = gift(d), counts = [pending(d), readyAch(save).length];
   $('dailyTabs').replaceChildren(...['Hoy', 'Logros'].map((t, i) => {
@@ -431,7 +479,7 @@ $('playEndless').onclick = () => { sfx.tap(); save.runs.endless ? resume('endles
 $('toLevels').onclick = () => show('levels');
 $('toDaily').onclick = () => show('daily');
 $('toShop').onclick = () => show('shop');
-$('toSettings').onclick = () => show('settings');
+$('toSettings').onclick = () => { setTab = newLevels() >= 10 ? 2 : 0; show('settings'); };
 for (const b of document.querySelectorAll('.back')) b.onclick = () => show(b.dataset.to || 'menu');
 $('toAlbum').onclick = () => show('album');
 $('pause').onclick = () => modal('Pausa', 'Tu partida se guarda sola después de cada tiro.', [

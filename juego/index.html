@@ -53,29 +53,21 @@
 
   <section class="screen" id="settings" hidden>
     <header><button class="icon back" aria-label="Volver">‹</button><h2>Ajustes</h2><span></span></header>
-    <div class="scroll panel">
+    <div class="tabs three" id="setTabs"></div>
+    <div class="scroll panel" data-tab="0">
       <button class="btn flat" id="sound"></button>
       <button class="btn flat" id="music"></button>
       <p>Si no oyes nada, revisa que el iPhone no esté en silencio.</p>
-      <p id="stats"></p>
-      <h3>Cómo se juega</h3>
-      <ul>
-        <li>Arrastra para apuntar y suelta. Cada golpe le quita 1 al número del ladrillo.</li>
-        <li>Después de cada tiro todo baja una fila. Si un ladrillo cruza la línea de abajo, pierdes.</li>
-        <li><b>+1</b> te da una bola más para el resto de la partida.</li>
-        <li><b>Bomba:</b> al romperse, daña a los ladrillos que la rodean.</li>
-        <li><b>Cofre:</b> aguanta mucho, pero suelta 5 monedas. Sale cada 10 olas en Infinito.</li>
-        <li><b>Jefe:</b> sale cada 10 niveles. No baja, pero invoca una fila tras cada tiro. Rómpelo para ganar. Cada 3 tiros prepara un ataque: golpéalo lo suficiente en ese tiro y lo evitas.</li>
-        <li><b>Reto de tiros:</b> niveles 5, 15, 25… Nada baja, pero los tiros están contados.</li>
-        <li><b>Dibujos:</b> niveles 8, 13, 18… El tablero solo baja cada 2 tiros.</li>
-        <li><b>Ayudas:</b> con monedas puedes duplicar las bolas, romper un ladrillo con el martillo o quitar la fila de abajo.</li>
-        <li><b>Láser azul:</b> cada bola que lo toca golpea toda su fila o columna.</li>
-      </ul>
-      <h3>Copia de seguridad</h3>
+      <h3>Tus números</h3>
+      <div class="stats" id="stats"></div>
+    </div>
+    <div class="scroll panel" data-tab="1" id="helpList"></div>
+    <div class="scroll panel" data-tab="2">
       <p>El progreso se guarda solo en este teléfono. Copia tu código y guárdalo en Notas para recuperarlo en otro dispositivo.</p>
       <p id="backupInfo"></p>
       <button class="btn main" id="copyCode">Copiar mi código</button>
       <button class="btn flat" id="shareCode" hidden>Enviar mi código</button>
+      <h3>Recuperar</h3>
       <label for="code">¿Ya tienes un código? Pégalo aquí</label>
       <textarea id="code" rows="4" autocomplete="off" autocapitalize="off" autocorrect="off" spellcheck="false"></textarea>
       <button class="btn flat" id="pasteCode" hidden>Pegar</button>

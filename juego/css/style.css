@@ -60,7 +60,13 @@ h1 b:nth-child(2){--c:#93d94e!important}h1 b:nth-child(3){--c:var(--sun)!importa
 .skins button.on{border-color:var(--sun)}
 .skins .dot{display:block;width:44px;height:44px;border-radius:50%;margin:0 auto 8px}
 .tabs{display:grid;grid-template-columns:repeat(4,1fr);gap:6px;margin-top:10px;padding:5px;border-radius:16px;background:var(--bg2)}
-.tabs.two{grid-template-columns:1fr 1fr}
+.tabs.two{grid-template-columns:1fr 1fr}.tabs.three{grid-template-columns:repeat(3,1fr)}
+.stats{display:grid;grid-template-columns:1fr 1fr;gap:10px}
+.stats div{padding:12px 14px;border-radius:16px;background:var(--bg2);color:var(--soft);font-size:14px;font-weight:600}
+.stats b{display:block;color:var(--cream);font-size:24px;font-weight:900;line-height:1.2;font-variant-numeric:tabular-nums}
+.tip{display:grid;grid-template-columns:62px 1fr;align-items:center;gap:14px;padding:12px 14px;border-radius:16px;background:var(--bg2)}
+.tip canvas{width:62px}
+.tip strong{display:block;font-weight:800}.tip small{color:var(--soft);font-size:14px;line-height:1.35;display:block}
 .tabs button b{color:var(--coral)}.tabs button.on b{color:inherit}
 .pips{letter-spacing:2px;color:var(--line);font-size:13px;margin-left:6px}.pips b{color:var(--sun)}
 .tabs button{min-height:44px;padding:0;border-radius:12px;font-size:15px;font-weight:800;color:var(--soft)}
