@@ -5,6 +5,7 @@ import { SKINS, THEMES, SHELVES, UPGRADE_PRICES, UPGRADE_BALLS, take, upgrade } 
 import { roll, missions, track, claim, gift, claimGift, pending } from './daily.js';
 import { AimTracker } from './aim.js';
 import { PICTURES, PALETTE, pictureLevel, collected, albumPrize, claimAlbum } from './pictures.js';
+import { achievements, readyAch, claimAch } from './achievements.js';
 import { Renderer } from './render.js';
 import { sfx, unlock, setSound, setMusic, setTense, sleep, wake } from './audio.js';
 
@@ -38,7 +39,7 @@ function refresh() {
   roll(save.daily);
   for (const e of document.querySelectorAll('[data-coins]')) e.textContent = save.coins;
   if (screen === 'menu') {
-    const n = pending(save.daily);
+    const n = pending(save.daily) + readyAch(save).length;
     $('badge').hidden = !n; $('badge').textContent = n;
     const run = save.runs.level;
     $('levelInfo').textContent = run ? `Continuar nivel ${run.level}` : `Nivel ${nextLevel()}`;
@@ -50,7 +51,7 @@ function refresh() {
   else if (screen === 'settings') {
     $('music').textContent = `Música: ${save.music ? 'activada' : 'desactivada'}`;
     $('sound').textContent = `Efectos: ${save.sound ? 'activado' : 'desactivado'}`;
-    $('stats').textContent = `Ladrillos rotos: ${save.broken} · Récord infinito: ola ${save.best}`;
+    $('stats').textContent = `Niveles: ${save.stars.length} · Estrellas: ${save.stars.reduce((a, b) => a + b, 0)} · Ladrillos rotos: ${save.broken} · Mejor tiro: ${save.combo} ladrillos · Récord infinito: ola ${save.best}`;
   } else if (screen === 'game') drawHud();
 }
 
@@ -100,8 +101,14 @@ function drawAlbum() {
   $('albumGrid').replaceChildren(...cards);
 }
 
+let dailyTab = 0;
 function drawDaily() {
-  const d = save.daily, g = gift(d);
+  const d = save.daily, g = gift(d), counts = [pending(d), readyAch(save).length];
+  $('dailyTabs').replaceChildren(...['Hoy', 'Logros'].map((t, i) => {
+    const b = el('button', { className: i === dailyTab ? 'on' : '', onclick: () => { dailyTab = i; sfx.tap(); refresh(); $('dailyList').scrollTop = 0; } }, t, counts[i] ? el('b', { textContent: ` · ${counts[i]}` }) : '');
+    b.setAttribute('aria-pressed', i === dailyTab);
+    return b;
+  }));
   const pay = (n) => { if (!n) return; save.coins += n; persist(); sfx.chest(); toast(`+${n} monedas`); refresh(); };
   const row = (title, sub, prize, ready, claimed, take, part) => {
     const b = el('button', { className: 'btn main', disabled: !ready, onclick: take }, claimed ? 'Hecho' : el('span', { className: 'price' }, el('i'), String(prize)));
@@ -110,6 +117,13 @@ function drawDaily() {
     if (part !== undefined) { const i = el('i'); i.style.width = `${part * 100}%`; e.append(el('div', { className: 'track' }, i)); }
     return e;
   };
+  if (dailyTab === 1) {
+    return $('dailyList').replaceChildren(...achievements(save).map((a) => {
+      const e = row(a.name, a.full ? `¡Todo conseguido! Llevas ${a.now}.` : `${a.text} · llevas ${a.now}`, a.prize, a.ready, a.full, () => pay(claimAch(save, a.id)), a.full ? 1 : Math.min(1, a.now / a.goal));
+      e.querySelector('strong').append(el('span', { className: 'pips' }, el('b', { textContent: '●'.repeat(a.tier) }), '●'.repeat(a.tiers - a.tier)));
+      return e;
+    }));
+  }
   $('dailyList').replaceChildren(
     row('Regalo diario', g.ready ? `Día ${g.streak} seguido. Tócalo para recogerlo.` : `Día ${g.streak} seguido. Vuelve mañana por más.`, g.prize, g.ready, !g.ready, () => pay(claimGift(save.daily))),
     ...missions(d).map((m, i) => row(m.text, `${m.now} de ${m.goal}`, m.prize, m.done && !m.claimed, m.claimed, () => pay(claim(save.daily, i)), m.now / m.goal)),
@@ -120,8 +134,17 @@ function drawDaily() {
 let shotLog = [], broken = 0;
 function commitShot() {
   save.broken += broken;
-  for (const [k, n] of shotLog) progress(k, n);
+  for (const [k, n] of shotLog) { if (k === 'combo') save.combo = Math.max(save.combo, n); progress(k, n); }
   dropShot();
+}
+// Avisa cuando se alcanza un logro nuevo durante el juego.
+let achKnown = new Set(readyAch(save).map((a) => a.id + a.tier));
+function checkAch() {
+  for (const a of readyAch(save)) {
+    if (achKnown.has(a.id + a.tier)) continue;
+    achKnown.add(a.id + a.tier);
+    sfx.mission(); toast(`Logro: ${a.name}. Recoge tu premio en Misiones`);
+  }
 }
 function dropShot() { shotLog = []; broken = 0; }
 
@@ -278,6 +301,7 @@ function finishTurn(e) {
     if (w) { view.announce(...w); sfx.wave(); }
   }
   saveRun();
+  checkAch();
   if (game.phase === 'won') win(); else if (game.phase === 'over') lose();
   refresh();
   tip();
@@ -286,7 +310,7 @@ function finishTurn(e) {
 function win() {
   const g = game, n = game.level, stars = starsFor(game.starGoals, game.turn), old = save.stars[n - 1] || 0;
   const prize = 5 + Math.max(0, stars - old) * 5 + (!old && levelKind(n) === 'jefe' ? 20 : 0);
-  save.stars[n - 1] = Math.max(old, stars); save.coins += prize; progress('wins'); persist();
+  save.stars[n - 1] = Math.max(old, stars); save.coins += prize; progress('wins'); checkAch(); persist();
   sfx.win(stars); view.party();
   // Deja ver el confeti un momento antes del resultado.
   setTimeout(() => { if (screen === 'game' && game === g) modal(g.slow ? '¡Dibujo completado!' : '¡Nivel superado!', `Lo lograste en ${game.turn} ${game.turn === 1 ? 'tiro' : 'tiros'}.\nGanas ${prize} monedas.`, [

@@ -1,5 +1,6 @@
 // Guardado: todo el progreso vive en el teléfono (localStorage).
 import { cleanDaily } from './daily.js';
+import { cleanAch } from './achievements.js';
 import { ALBUM_PRIZES } from './pictures.js';
 import { SHELVES, UPGRADE_PRICES } from './shop.js';
 
@@ -28,6 +29,7 @@ export function clean(d) {
     fast: !!d.fast,
     seen: ['x', 'laser', 'k', 'B', 'tiros', 'ataque', 'baja', 'dibujo'].filter((k) => Array.isArray(d.seen) && d.seen.includes(k)),
     album: Math.min(ALBUM_PRIZES.length, int(d.album)),
+    combo: int(d.combo), ach: cleanAch(d.ach),
     daily: cleanDaily(d.daily),
     runs: { endless: validRun(d.runs?.endless) ? d.runs.endless : null, level: validRun(d.runs?.level) ? d.runs.level : null },
   };
@@ -54,7 +56,7 @@ const hash = (s) => { let h = 2166136261; for (let i = 0; i < s.length; i++) h =
 
 // El código lleva monedas, estrellas, récord y colores; no la partida a medias.
 export function exportCode(d) {
-  const body = btoa(JSON.stringify({ coins: d.coins, best: d.best, broken: d.broken, stars: d.stars, skins: d.skins, skin: d.skin, trails: d.trails, trail: d.trail, themes: d.themes, theme: d.theme, up: d.up, album: d.album, sound: d.sound, music: d.music, seenHelp: true, fast: d.fast, seen: d.seen, daily: d.daily }));
+  const body = btoa(JSON.stringify({ coins: d.coins, best: d.best, broken: d.broken, stars: d.stars, skins: d.skins, skin: d.skin, trails: d.trails, trail: d.trail, themes: d.themes, theme: d.theme, up: d.up, album: d.album, combo: d.combo, ach: d.ach, sound: d.sound, music: d.music, seenHelp: true, fast: d.fast, seen: d.seen, daily: d.daily }));
   return `BB1.${hash(body)}.${body}`;
 }
 

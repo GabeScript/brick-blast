@@ -59,6 +59,9 @@ h1 b:nth-child(2){--c:#93d94e!important}h1 b:nth-child(3){--c:var(--sun)!importa
 .skins button.on{border-color:var(--sun)}
 .skins .dot{display:block;width:44px;height:44px;border-radius:50%;margin:0 auto 8px}
 .tabs{display:grid;grid-template-columns:repeat(4,1fr);gap:6px;margin-top:10px;padding:5px;border-radius:16px;background:var(--bg2)}
+.tabs.two{grid-template-columns:1fr 1fr}
+.tabs button b{color:var(--coral)}.tabs button.on b{color:inherit}
+.pips{letter-spacing:2px;color:var(--line);font-size:13px;margin-left:6px}.pips b{color:var(--sun)}
 .tabs button{min-height:44px;padding:0;border-radius:12px;font-size:15px;font-weight:800;color:var(--soft)}
 .tabs button.on{background:var(--sun);color:var(--ink)}
 .skins canvas,.swatch{display:block;width:100%;max-width:130px;height:56px;margin:0 auto 10px}
