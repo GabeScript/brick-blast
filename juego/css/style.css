@@ -89,6 +89,13 @@ textarea{width:100%;padding:12px;border-radius:14px;border:2px solid var(--line)
 .tools strong{display:block;font-weight:800}
 .tools button:disabled{opacity:.45}
 .tools button.on{background:var(--mint);color:var(--ink);opacity:1}
+.albumbtn{margin-top:10px;flex:none}.albumbtn b{color:var(--sun)}
+.album{display:grid;grid-template-columns:repeat(3,1fr);gap:10px;align-content:start}
+.album>button{padding:12px 6px 10px;border-radius:16px;background:var(--bg2);font-weight:800;font-size:14px;line-height:1.2}
+.album canvas{display:block;width:70px;height:70px;margin:0 auto 8px}
+.album small{display:block;color:var(--soft);font-size:12px;font-weight:700}
+.album .task{grid-column:1/-1}
+#mPic{display:block;width:140px;height:140px;margin:10px auto 0}
 #modal{position:absolute;inset:0;display:grid;place-items:center;padding:24px;background:rgba(9,17,24,.78);z-index:5}
 .card{width:100%;max-width:340px;max-height:100%;overflow:auto;padding:24px 20px;border-radius:24px;background:var(--bg2);text-align:center;animation:in .22s ease-out}
 .card h2{font-size:26px;font-weight:900}

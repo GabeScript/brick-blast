@@ -4,6 +4,7 @@ import { load, store, exportCode, importCode } from './save.js';
 import { SKINS, THEMES, SHELVES, UPGRADE_PRICES, UPGRADE_BALLS, take, upgrade } from './shop.js';
 import { roll, missions, track, claim, gift, claimGift, pending } from './daily.js';
 import { AimTracker } from './aim.js';
+import { PICTURES, PALETTE, pictureLevel, collected, albumPrize, claimAlbum } from './pictures.js';
 import { Renderer } from './render.js';
 import { sfx, unlock, setSound, setMusic, setTense, sleep, wake } from './audio.js';
 
@@ -44,6 +45,7 @@ function refresh() {
     $('endlessInfo').textContent = save.runs.endless ? `Continuar en la ola ${save.runs.endless.turn}` : save.best ? `Récord: ola ${save.best}` : 'Aguanta todo lo que puedas';
   } else if (screen === 'levels') drawLevels();
   else if (screen === 'daily') drawDaily();
+  else if (screen === 'album') drawAlbum();
   else if (screen === 'shop') drawShop();
   else if (screen === 'settings') {
     $('music').textContent = `Música: ${save.music ? 'activada' : 'desactivada'}`;
@@ -57,6 +59,7 @@ function starRow(n, tag = 'small') { return el(tag, {}, el('b', { textContent: '
 
 function drawLevels() {
   const next = nextLevel(), total = Math.ceil((next + 20) / 20) * 20;
+  $('toAlbum').replaceChildren(`Álbum de dibujos: ${collected(save)} de ${PICTURES.length}`, albumPrize(save)?.ready ? el('b', { textContent: ' · ¡Premio!' }) : '');
   $('starTotal').textContent = `${save.stars.reduce((a, b) => a + b, 0)} ★`;
   $('levelGrid').replaceChildren(...Array.from({ length: total }, (_, i) => {
     const n = i + 1, b = el('button', { disabled: n > next, className: `${n === next ? 'next ' : ''}${levelKind(n)}`, onclick: () => chooseLevel(n) }, String(n), starRow(save.stars[i] || 0));
@@ -65,6 +68,36 @@ function drawLevels() {
   }));
   $('levelGrid').prepend(el('p', { className: 'legend' }, el('span', {}, el('i'), 'Jefe'), el('span', {}, el('i', { className: 't' }), 'Tiros'), el('span', {}, el('i', { className: 'd' }), 'Dibujo')));
   $('levelGrid').querySelector('.next')?.scrollIntoView({ block: 'center' });
+}
+
+// Miniatura de un dibujo; sin conseguir, solo la silueta.
+function paintPicture(cv, [, ...map], got) {
+  const x = cv.getContext('2d'), s = cv.width / 7, top = (7 - map.length) / 2 * s;
+  x.clearRect(0, 0, cv.width, cv.height);
+  map.forEach((line, r) => [...line].forEach((p, c) => {
+    if (p === '.') return;
+    x.fillStyle = got ? PALETTE[p] : 'rgba(255,255,255,.13)';
+    x.beginPath(); x.roundRect(c * s + s * 0.05, top + r * s + s * 0.05, s * 0.9, s * 0.9, s * 0.2); x.fill();
+  }));
+  return cv;
+}
+
+function drawAlbum() {
+  const p = albumPrize(save), have = collected(save), next = nextLevel();
+  $('albumCount').textContent = `${have} de ${PICTURES.length}`;
+  const cards = PICTURES.map((pic, i) => {
+    const n = pictureLevel(i), got = !!save.stars[n - 1];
+    const b = el('button', { onclick: () => (n > next ? toast(`Se desbloquea en el nivel ${n}`) : chooseLevel(n)) },
+      paintPicture(el('canvas', { width: 140, height: 140 }), pic, got), got ? pic[0] : '???', el('small', { textContent: `Nivel ${n}` }));
+    b.setAttribute('aria-label', got ? `${pic[0]}, conseguido` : `Dibujo sin conseguir, nivel ${n}`);
+    return b;
+  });
+  if (p) {
+    const bar = el('i'); bar.style.width = `${Math.min(1, have / p.goal) * 100}%`;
+    cards.unshift(el('div', { className: 'task' }, el('div', {}, el('strong', { textContent: `Reúne ${p.goal} dibujos` }), el('small', { textContent: `${Math.min(have, p.goal)} de ${p.goal}` })),
+      el('button', { className: 'btn main', disabled: !p.ready, onclick: () => { const c = claimAlbum(save); if (!c) return; save.coins += c; persist(); sfx.chest(); toast(`+${c} monedas`); refresh(); } }, priceTag(p.prize)), el('div', { className: 'track' }, bar)));
+  }
+  $('albumGrid').replaceChildren(...cards);
 }
 
 function drawDaily() {
@@ -198,6 +231,7 @@ function tip() {
 }
 
 function modal(title, text, buttons, stars) {
+  $('mPic').hidden = true;
   $('mTitle').textContent = title; $('mText').textContent = text;
   $('mStars').hidden = !stars; if (stars) $('mStars').replaceChildren(...[1, 2, 3].map((i) => el(i <= stars ? 'b' : 'span', { textContent: '★' })));
   $('mBtns').replaceChildren(...buttons.map(([label, cls, fn]) => el('button', { className: `btn ${cls}`, textContent: label, onclick: () => { $('modal').hidden = true; paused = false; sfx.tap(); fn(); } })));
@@ -256,7 +290,11 @@ function win() {
   sfx.win(stars); view.party();
   // Deja ver el confeti un momento antes del resultado.
   setTimeout(() => { if (screen === 'game' && game === g) modal(g.slow ? '¡Dibujo completado!' : '¡Nivel superado!', `Lo lograste en ${game.turn} ${game.turn === 1 ? 'tiro' : 'tiros'}.\nGanas ${prize} monedas.`, [
-    ['Siguiente nivel', 'main', () => start(Game.level(n + 1))], ['Repetir', 'flat', () => start(Game.level(n))], ['Menú', 'flat', () => show('menu')]], stars); }, 700);
+    ['Siguiente nivel', 'main', () => start(Game.level(n + 1))], ['Repetir', 'flat', () => start(Game.level(n))], ['Menú', 'flat', () => show('menu')]], stars);
+    if (screen === 'game' && game === g && g.slow) {
+      paintPicture($('mPic'), pictureFor(n), true); $('mPic').hidden = false;
+      if (!old && n <= pictureLevel(PICTURES.length - 1)) $('mText').textContent += `\n${pictureFor(n)[0]} ya está en tu álbum: ${collected(save)} de ${PICTURES.length}.`;
+    } }, 700);
 }
 
 function lose() {
@@ -353,7 +391,8 @@ $('toLevels').onclick = () => show('levels');
 $('toDaily').onclick = () => show('daily');
 $('toShop').onclick = () => show('shop');
 $('toSettings').onclick = () => show('settings');
-for (const b of document.querySelectorAll('.back')) b.onclick = () => show('menu');
+for (const b of document.querySelectorAll('.back')) b.onclick = () => show(b.dataset.to || 'menu');
+$('toAlbum').onclick = () => show('album');
 $('pause').onclick = () => modal('Pausa', 'Tu partida se guarda sola después de cada tiro.', [
   ['Seguir', 'main', () => {}],
   ['Empezar de nuevo', 'flat', () => start(game.mode === 'endless' ? newEndless() : Game.level(game.level))],

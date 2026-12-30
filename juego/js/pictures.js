@@ -19,3 +19,19 @@ export const PICTURES = [
   ['Casa', '...r...', '..rrr..', '.rrrrr.', 'rrrrrrr', '.ybbyn.', '.ybbyn.', '.yyyyn.'],
   ['Árbol', '...y...', '..ggg..', '.grggg.', '..ggg..', '.gggrg.', 'gyggggg', '...n...'],
 ];
+
+// ---------- Álbum: un dibujo se consigue al superar su nivel ----------
+export const pictureLevel = (i) => 8 + i * 5;
+export const collected = (save) => PICTURES.filter((_, i) => save.stars[pictureLevel(i) - 1]).length;
+export const ALBUM_PRIZES = [[5, 50], [10, 100], [15, 250]];
+// Próximo premio sin cobrar: { goal, prize, ready }, o null si ya están todos.
+export function albumPrize(save) {
+  const next = ALBUM_PRIZES[save.album];
+  return next ? { goal: next[0], prize: next[1], ready: collected(save) >= next[0] } : null;
+}
+export function claimAlbum(save) {
+  const p = albumPrize(save);
+  if (!p?.ready) return 0;
+  save.album++;
+  return p.prize;
+}

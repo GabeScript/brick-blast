@@ -7,7 +7,7 @@ import { clean, exportCode, importCode } from '../juego/js/save.js';
 import { cleanDaily, roll, missions, track, claim, claimGift, dayOf } from '../juego/js/daily.js';
 import { AimTracker } from '../juego/js/aim.js';
 import { take, upgrade, SHELVES } from '../juego/js/shop.js';
-import { PICTURES, PALETTE } from '../juego/js/pictures.js';
+import { PICTURES, PALETTE, collected, claimAlbum, pictureLevel } from '../juego/js/pictures.js';
 import { play, run } from './bot.mjs';
 
 const solo = (cells, extra = {}) => new Game({ mode: 'level', level: 1, turn: 1, balls: 1, launchX: 350, cells, queue: [], ref: 5, revived: false, dbl: false, ...extra });
@@ -150,6 +150,12 @@ test('dibujos: 7 columnas, colores válidos y caben en el tablero', () => {
 test('dibujos: bajan solo cada 2 tiros y se guardan', () => {
   let g = Game.level(8); g.cells = [{ ...b(0, 3, 9999), p: 'y' }]; g.index(); play(g, 1.5); assert.equal(g.cells[0].r, 3); assert.equal(g.turn, 2);
   g = new Game(clean({ runs: { level: JSON.parse(JSON.stringify(g.snapshot())) } }).runs.level); assert.equal(g.cells[0].p, 'y'); play(g, 1.5); assert.equal(g.cells[0].r, 4); play(g, 1.5); assert.equal(g.cells[0].r, 4);
+});
+test('álbum: cuenta los niveles de dibujo y cada premio se cobra una vez', () => {
+  let s = clean({ stars: Array(27).fill(1) }); assert.equal(collected(s), 4); assert.equal(claimAlbum(s), 0);
+  s = clean({ stars: Array(28).fill(2) }); assert.equal(collected(s), 5); assert.equal(claimAlbum(s), 50); assert.equal(claimAlbum(s), 0); assert.equal(importCode(exportCode(s)).album, 1);
+  s = clean({ stars: Array(200).fill(3) }); assert.equal(collected(s), 15); assert.equal(claimAlbum(s) + claimAlbum(s) + claimAlbum(s) + claimAlbum(s), 400);
+  PICTURES.forEach((_, i) => assert.equal(levelKind(pictureLevel(i)), 'dibujo'));
 });
 test('los retos siempre tienen láseres y huecos', () => { for (let n = 5; n <= 500; n += 10) { const g = Game.level(n); assert.ok(g.cells.filter((c) => 'hv'.includes(c.t)).length >= 3); assert.ok(g.cells.filter(isSolid).length <= 23); assert.equal(new Set(g.cells.map((c) => c.r * 7 + c.c)).size, g.cells.length); } });
 test('200 niveles válidos y siempre iguales', () => { for (let n = 1; n <= 200; n++) { const l = buildLevel(n); assert.deepEqual(l, buildLevel(n)); assert.ok(l.rows.some((r) => r.some(isSolid))); } });

@@ -30,7 +30,13 @@
 
   <section class="screen" id="levels" hidden>
     <header><button class="icon back" aria-label="Volver">‹</button><h2>Niveles</h2><span id="starTotal"></span></header>
+    <button class="btn flat albumbtn" id="toAlbum"></button>
     <div class="scroll grid" id="levelGrid"></div>
+  </section>
+
+  <section class="screen" id="album" hidden>
+    <header><button class="icon back" data-to="levels" aria-label="Volver">‹</button><h2>Álbum</h2><span id="albumCount"></span></header>
+    <div class="scroll album" id="albumGrid"></div>
   </section>
 
   <section class="screen" id="daily" hidden>
@@ -83,7 +89,7 @@
     <div class="tools" id="flyTools" hidden><button id="fast"><strong>Acelerar</strong></button><button id="recall"><strong>Recoger bolas</strong></button></div>
   </section>
 
-  <div id="modal" hidden role="dialog" aria-modal="true" aria-labelledby="mTitle"><div class="card"><h2 id="mTitle"></h2><div id="mStars" hidden></div><p id="mText"></p><div class="stack" id="mBtns"></div></div></div>
+  <div id="modal" hidden role="dialog" aria-modal="true" aria-labelledby="mTitle"><div class="card"><h2 id="mTitle"></h2><canvas id="mPic" width="280" height="280" hidden></canvas><div id="mStars" hidden></div><p id="mText"></p><div class="stack" id="mBtns"></div></div></div>
   <div id="toast" role="status"></div>
 </div>
 <script type="module" src="js/main.js"></script>
