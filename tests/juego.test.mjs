@@ -1,0 +1,44 @@
+import test from 'node:test';
+import assert from 'node:assert/strict';
+import { readFileSync, existsSync } from 'node:fs';
+import { Game, isSolid } from '../juego/js/engine.js';
+import { buildLevel } from '../juego/js/levels.js';
+import { clean, exportCode, importCode } from '../juego/js/save.js';
+import { play, run } from './bot.mjs';
+
+const solo = (cells, extra = {}) => new Game({ mode: 'level', level: 1, turn: 1, balls: 1, launchX: 350, cells, queue: [], ref: 5, revived: false, dbl: false, ...extra });
+const b = (c, r, hp, t = 'b') => ({ c, r, t, hp, max: hp });
+
+test('un tiro recto rompe el ladrillo y gana', () => { const g = solo([b(3, 3, 1)]); play(g, Math.PI / 2); assert.equal(g.phase, 'won'); });
+test('un ladrillo en la última fila es derrota y se puede continuar una vez', () => {
+  const g = solo([b(0, 8, 50)]); play(g, 1.2); assert.equal(g.phase, 'over');
+  assert.ok(g.revive()); assert.equal(g.revive(), false);
+});
+test('la bomba rompe a los vecinos', () => { const g = solo([b(3, 3, 1, 'x'), b(2, 3, 1), b(4, 2, 1), b(6, 1, 9)]); play(g, Math.PI / 2); assert.deepEqual(g.cells.map((c) => c.c), [6]); });
+test('el láser golpea toda la fila', () => { const g = solo([{ c: 3, r: 4, t: 'h' }, b(0, 4, 9), b(6, 4, 9)]); play(g, Math.PI / 2); assert.ok(g.cells.filter(isSolid).every((c) => c.hp <= 8)); });
+test('los objetos dan bola y moneda', () => {
+  const g = solo([{ c: 3, r: 4, t: '+' }, { c: 3, r: 5, t: '$' }, b(0, 1, 9)]); g.shoot(Math.PI / 2);
+  while (g.phase === 'fly') g.step();
+  assert.equal(g.balls, 2); assert.equal(g.events.find((e) => e.type === 'turn').coins, 1);
+});
+test('las bolas nunca entran en un ladrillo ni salen del tablero', () => {
+  for (let i = 0; i < 25; i++) {
+    const g = Game.level(1 + i * 2); g.shoot(0.2 + Math.random() * 2.7);
+    while (g.phase === 'fly') { g.step(); for (const o of g.flying) { assert.ok(o.x > 0 && o.x < 700 && o.y > 0 && o.y < 1000); const c = g.grid[Math.floor(o.y / 100) * 7 + Math.floor(o.x / 100)]; assert.ok(o.back || !c || !isSolid(c)); } }
+  }
+});
+test('partidas al azar siempre terminan', () => { for (let i = 0; i < 5; i++) { run(() => Game.level(10 + i), 0); run(Game.endless, 0); } });
+test('guardar y reanudar da el mismo resultado', () => {
+  const g = Game.level(12), h = new Game(g.snapshot()); play(g, 1.1); play(h, 1.1); assert.deepEqual(g.snapshot(), h.snapshot());
+});
+test('200 niveles válidos y siempre iguales', () => { for (let n = 1; n <= 200; n++) { const l = buildLevel(n); assert.deepEqual(l, buildLevel(n)); assert.ok(l.rows.some((r) => r.some(isSolid))); } });
+test('código de respaldo: ida y vuelta, y rechaza códigos rotos', () => {
+  const d = clean({ coins: 77, best: 12, stars: [3, 2], skins: ['menta'], skin: 'menta' }), c = exportCode(d);
+  const r = importCode(c.slice(0, 20) + '\n' + c.slice(20)); assert.equal(r.coins, 77); assert.deepEqual(r.stars, [3, 2]); assert.equal(r.skin, 'menta');
+  assert.equal(importCode(c.slice(0, -3)), null); assert.equal(importCode('hola'), null);
+});
+test('un guardado dañado no rompe el juego', () => { const d = clean({ coins: 'x', stars: 5, runs: { level: { mode: 'level' } } }); assert.equal(d.coins, 0); assert.equal(d.runs.level, null); });
+test('el modo sin conexión incluye todos los archivos', () => {
+  const sw = readFileSync('juego/sw.js', 'utf8');
+  for (const [, f] of sw.match(/FILES = \[(.*)\]/)[1].matchAll(/'([^']+)'/g)) assert.ok(existsSync(`juego/${f}`), f);
+});

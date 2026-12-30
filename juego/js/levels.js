@@ -1,0 +1,81 @@
+// Generación de filas y niveles. Cada nivel sale siempre igual (semilla fija).
+const COLS = 7;
+
+export function rngFrom(seed) {
+  let a = seed >>> 0;
+  return () => {
+    a = (a + 0x6d2b79f5) >>> 0;
+    let t = Math.imul(a ^ (a >>> 15), a | 1);
+    t ^= t + Math.imul(t ^ (t >>> 7), t | 61);
+    return ((t ^ (t >>> 14)) >>> 0) / 4294967296;
+  };
+}
+
+const brick = (c, hp, t = 'b') => ({ c, t, hp, max: hp });
+
+export function endlessRow(wave, rnd = Math.random) {
+  const cols = [0, 1, 2, 3, 4, 5, 6];
+  for (let i = cols.length - 1; i > 0; i--) { const j = Math.floor(rnd() * (i + 1)); [cols[i], cols[j]] = [cols[j], cols[i]]; }
+  const row = [{ c: cols.pop(), t: '+' }];
+  if (rnd() < 0.3) row.push({ c: cols.pop(), t: '$' });
+  if (wave > 4 && rnd() < 0.16) row.push({ c: cols.pop(), t: rnd() < 0.5 ? 'h' : 'v' });
+  const hp = Math.round(wave * (1 + wave / 150));
+  const n = Math.min(cols.length, 2 + Math.floor(rnd() * (wave < 10 ? 3 : 4)));
+  for (let i = 0; i < n; i++) {
+    const big = rnd() < 0.2;
+    const bomb = wave > 6 && rnd() < 0.06;
+    row.push(brick(cols.pop(), big && !bomb ? hp * 2 : hp, bomb ? 'x' : 'b'));
+  }
+  return row;
+}
+
+// Dibujos: reciben fila y distancia al centro (0-3); dicen si hay ladrillo.
+const PATTERNS = [
+  (r, d) => (r + d) % 2 === 0,
+  (r, d) => d !== 1,
+  (r, d) => (r % 6 < 3 ? r % 6 : 5 - r % 6) >= d - 1,
+  (r, d) => (r + d) % 4 !== 0,
+  (r, d) => r % 3 !== 2 || d === 0,
+  (r, d) => d === 3 || r % 4 === 0 || (d === 0 && r % 4 === 2),
+  (r, d) => (r + 3 - d) % 4 < 2,
+  (r, d) => d % 2 === r % 2 || r % 5 === 0,
+];
+
+export function buildLevel(n) {
+  const rnd = rngFrom(n * 7919 + 13);
+  const total = Math.min(6 + Math.floor(n / 3), 18);
+  const balls = Math.min(18 + n, 90);
+  const hard = n % 10 === 0 ? 1.15 : 1;
+  const pattern = n === 1 ? PATTERNS[0] : PATTERNS[Math.floor(rnd() * PATTERNS.length)];
+  // Los dibujos con más ladrillos les dan menos vida, para que la dificultad sea pareja.
+  let count = 0;
+  for (let r = 0; r < total; r++) for (let c = 0; c < COLS; c++) if (pattern(r, Math.abs(c - 3))) count++;
+  const density = Math.max(0.65, Math.min(1.15, 4 * total / count));
+  const base = balls * Math.min(0.27 + n * 0.012, 0.78) * hard * density;
+  const wobble = rnd() * 6;
+  const rows = [];
+  for (let r = 0; r < total; r++) {
+    const row = [];
+    for (let c = 0; c < COLS; c++) {
+      const d = Math.abs(c - 3);
+      if (pattern(r, d)) {
+        const hp = Math.max(1, Math.round(base * (0.75 + 0.5 * Math.abs(Math.sin(r * 0.9 + d * 0.8 + wobble)))));
+        row.push(brick(c, hp, n >= 5 && rnd() < 0.05 ? 'x' : 'b'));
+      } else {
+        const p = rnd();
+        if (p < 0.16) row.push({ c, t: '+' });
+        else if (p < 0.24) row.push({ c, t: '$' });
+        else if (n >= 3 && p < 0.33) row.push({ c, t: rnd() < 0.5 ? 'h' : 'v' });
+      }
+    }
+    rows.push(row);
+  }
+  return { rows, balls, ref: Math.ceil(base * 1.25), par: levelPar(n) };
+}
+
+export function levelPar(n) { return Math.min(6 + Math.floor(n / 3), 18); }
+
+export function starsFor(n, turns) {
+  const par = levelPar(n);
+  return turns <= Math.ceil(par * 0.85) ? 3 : turns <= par ? 2 : 1;
+}

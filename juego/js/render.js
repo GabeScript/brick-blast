@@ -1,0 +1,168 @@
+// Dibujo del tablero en canvas, con partículas y animaciones.
+import { W, H, CELL, R, LAUNCH_Y, COLS, ROWS, isSolid } from './engine.js';
+
+const HEAT = ['#48d1b5', '#93d94e', '#ffd43b', '#ffa133', '#ff6b57', '#ee4f8f'];
+const INK = '#13202b', FONT = 'ui-rounded, "SF Pro Rounded", "Arial Rounded MT Bold", system-ui, sans-serif';
+const calm = matchMedia('(prefers-reduced-motion: reduce)');
+const TAU = Math.PI * 2;
+const mix = (hex, to, k) => {
+  const a = parseInt(hex.slice(1), 16), b = parseInt(to.slice(1), 16);
+  return `rgb(${[16, 8, 0].map((s) => Math.round(((a >> s) & 255) * (1 - k) + ((b >> s) & 255) * k)).join()})`;
+};
+
+export class Renderer {
+  constructor(canvas) {
+    this.cv = canvas; this.cx = canvas.getContext('2d');
+    this.reset();
+  }
+
+  reset() { this.bits = []; this.pops = []; this.beams = []; this.shake = 0; this.drop = 0; this.pulse = new Map(); this.t = 0; }
+
+  resize(boxW, boxH) {
+    const s = Math.max(0.1, Math.min(boxW / W, boxH / H)), dpr = Math.min(devicePixelRatio || 1, 3);
+    this.scale = s;
+    this.cv.style.width = `${W * s}px`; this.cv.style.height = `${H * s}px`;
+    this.cv.width = Math.round(W * s * dpr); this.cv.height = Math.round(H * s * dpr);
+    this.k = this.cv.width / W;
+    this.sprites = new Map();
+  }
+
+  heat(cell, ref) { return Math.min(1, cell.hp / ref); }
+  color(h) { return HEAT[Math.min(HEAT.length - 1, Math.floor(h * HEAT.length))]; }
+
+  // Cada ladrillo se dibuja una vez por color y luego se copia: mucho más rápido.
+  sprite(color, bomb) {
+    const key = color + bomb;
+    if (this.sprites.has(key)) return this.sprites.get(key);
+    const c = document.createElement('canvas'), n = Math.ceil(CELL * this.k);
+    c.width = c.height = n;
+    const x = c.getContext('2d'); x.scale(n / CELL, n / CELL);
+    x.fillStyle = mix(color, '#0b1a26', 0.38); x.beginPath(); x.roundRect(4, 4, 92, 92, 18); x.fill();
+    x.fillStyle = color; x.beginPath(); x.roundRect(4, 4, 92, 83, 18); x.fill();
+    x.fillStyle = mix(color, '#ffffff', 0.35); x.beginPath(); x.roundRect(14, 10, 72, 7, 4); x.fill();
+    if (bomb) {
+      x.fillStyle = INK; x.beginPath(); x.roundRect(13, 22, 74, 56, 14); x.fill();
+      x.strokeStyle = INK; x.lineWidth = 6; x.lineCap = 'round';
+      x.beginPath(); x.moveTo(70, 24); x.quadraticCurveTo(76, 10, 86, 14); x.stroke();
+      x.fillStyle = '#fff4d6'; x.beginPath(); x.arc(86, 14, 6, 0, TAU); x.fill();
+    }
+    this.sprites.set(key, c);
+    return c;
+  }
+
+  burst(cell, ref, n = 10) {
+    const x = (cell.c + 0.5) * CELL, y = (cell.r + 0.5) * CELL, color = this.color(Math.min(1, cell.max / ref));
+    if (calm.matches) n = 3;
+    for (let i = 0; i < n && this.bits.length < 260; i++) {
+      const a = Math.random() * TAU, v = 120 + Math.random() * 420;
+      this.bits.push({ x, y, vx: Math.cos(a) * v, vy: Math.sin(a) * v - 160, s: 8 + Math.random() * 16, a, w: (Math.random() - 0.5) * 14, life: 0.7, color });
+    }
+  }
+
+  pop(cell, text, color = '#fff4d6') { this.pops.push({ x: (cell.c + 0.5) * CELL, y: (cell.r + 0.5) * CELL, text, color, life: 0.8 }); }
+  beam(cell) { if (this.beams.length < 24) this.beams.push({ t: cell.t, r: cell.r, c: cell.c, life: 0.18 }); }
+  hit(cell) { this.pulse.set(cell, 1); }
+  bump(n) { if (!calm.matches) this.shake = Math.min(14, this.shake + n); }
+
+  draw(game, dt, aim, skin) {
+    const x = this.cx;
+    this.t += dt;
+    this.drop = Math.abs(this.drop) < 0.005 ? 0 : this.drop * Math.exp(-dt * 13);
+    this.shake *= Math.exp(-dt * 12);
+    const sx = (Math.random() - 0.5) * this.shake, sy = (Math.random() - 0.5) * this.shake;
+    x.setTransform(this.k, 0, 0, this.k, 0, 0);
+    x.clearRect(0, 0, W, H);
+    x.fillStyle = 'rgba(255,255,255,.035)';
+    for (let r = 0; r < ROWS; r++) for (let c = r % 2; c < COLS; c += 2) x.fillRect(c * CELL, r * CELL, CELL, CELL);
+    x.translate(sx, sy);
+
+    const low = game.cells.reduce((m, c) => (isSolid(c) ? Math.max(m, c.r) : m), 0);
+    if (low >= ROWS - 3) {
+      const a = (low >= ROWS - 2 ? 0.2 : 0.09) * (0.7 + 0.3 * Math.sin(this.t * 5));
+      const g = x.createLinearGradient(0, H - 260, 0, H);
+      g.addColorStop(0, 'rgba(255,84,87,0)'); g.addColorStop(1, `rgba(255,84,87,${a})`);
+      x.fillStyle = g; x.fillRect(0, H - 260, W, 260);
+    }
+    x.fillStyle = low >= ROWS - 2 ? '#ff6b57' : 'rgba(255,244,214,.25)';
+    for (let i = 0; i < W; i += 28) x.fillRect(i + 6, (ROWS - 1) * CELL, 14, 3);
+
+    x.save(); x.beginPath(); x.rect(-20, 0, W + 40, H); x.clip();
+    x.textAlign = 'center'; x.textBaseline = 'middle';
+    for (const c of game.cells) {
+      const px = c.c * CELL, py = (c.r - this.drop) * CELL;
+      if (isSolid(c)) this.brick(c, px, py, game.ref, dt); else this.item(c, px + 50, py + 50);
+    }
+    x.restore();
+
+    for (const b of this.beams) {
+      x.globalAlpha = Math.max(0, b.life / 0.18); x.fillStyle = '#fff4d6';
+      if (b.t === 'h') x.fillRect(0, (b.r + 0.5) * CELL - 5, W, 10); else x.fillRect((b.c + 0.5) * CELL - 5, 0, 10, H);
+      b.life -= dt;
+    }
+    x.globalAlpha = 1;
+    this.beams = this.beams.filter((b) => b.life > 0);
+
+    const col = skin === 'rainbow' ? `hsl(${this.t * 90 % 360} 95% 68%)` : skin;
+    if (aim && game.phase === 'aim') {
+      x.fillStyle = col;
+      game.preview(aim).forEach(([a, b], i, all) => { x.globalAlpha = 0.9 - 0.7 * i / all.length; x.beginPath(); x.arc(a, b, 5.5, 0, TAU); x.fill(); });
+      x.globalAlpha = 1;
+    }
+    game.flying.forEach((b, i) => {
+      x.fillStyle = skin === 'rainbow' ? `hsl(${(i * 24 + this.t * 90) % 360} 95% 68%)` : skin;
+      x.beginPath(); x.arc(b.x, b.y, R, 0, TAU); x.fill();
+    });
+    const wait = game.phase === 'fly' ? game.toFire : game.balls * (game.dbl ? 2 : 1);
+    if (wait > 0) {
+      x.fillStyle = col; x.beginPath(); x.arc(game.launchX, LAUNCH_Y, R + 2, 0, TAU); x.fill();
+      x.font = `800 30px ${FONT}`; x.textAlign = 'center'; x.textBaseline = 'middle';
+      x.fillText(`×${wait}`, game.launchX + (game.launchX > W / 2 ? -60 : 60), LAUNCH_Y - 6);
+    }
+
+    for (const p of this.bits) {
+      p.vy += 1500 * dt; p.x += p.vx * dt; p.y += p.vy * dt; p.a += p.w * dt; p.life -= dt;
+      x.save(); x.translate(p.x, p.y); x.rotate(p.a); x.globalAlpha = Math.max(0, Math.min(1, p.life * 2));
+      x.fillStyle = p.color; x.fillRect(-p.s / 2, -p.s / 2, p.s, p.s); x.restore();
+    }
+    this.bits = this.bits.filter((p) => p.life > 0);
+    x.font = `900 38px ${FONT}`; x.textAlign = 'center';
+    for (const p of this.pops) { x.globalAlpha = Math.max(0, Math.min(1, p.life * 2)); x.fillStyle = p.color; x.fillText(p.text, p.x, p.y - (0.8 - p.life) * 90); p.life -= dt; }
+    x.globalAlpha = 1;
+    this.pops = this.pops.filter((p) => p.life > 0);
+  }
+
+  brick(c, px, py, ref, dt) {
+    const x = this.cx, p = this.pulse.get(c) || 0;
+    const s = 1 - 0.07 * p;
+    x.save(); x.translate(px + 50, py + 50); x.scale(s, s);
+    x.drawImage(this.sprite(this.color(this.heat(c, ref)), c.t === 'x'), -50, -50, CELL, CELL);
+    if (p) {
+      x.globalAlpha = p * 0.4; x.fillStyle = '#fff'; x.beginPath(); x.roundRect(-46, -46, 92, 92, 18); x.fill(); x.globalAlpha = 1;
+      const n = p - dt * 9; if (n > 0) this.pulse.set(c, n); else this.pulse.delete(c);
+    }
+    const len = String(c.hp).length;
+    x.font = `800 ${len > 3 ? 28 : len > 2 ? 36 : 42}px ${FONT}`;
+    x.fillStyle = c.t === 'x' ? '#fff4d6' : INK;
+    x.fillText(c.hp, 0, 1);
+    x.restore();
+  }
+
+  item(c, px, py) {
+    const x = this.cx, r = 26 + 2 * Math.sin(this.t * 4 + c.c);
+    x.lineWidth = 5; x.lineCap = x.lineJoin = 'round';
+    x.beginPath(); x.arc(px, py, r, 0, TAU);
+    if (c.t === '$') {
+      x.fillStyle = '#ffc53d'; x.fill(); x.strokeStyle = '#d98e04'; x.stroke();
+      x.fillStyle = '#d98e04'; x.beginPath(); x.roundRect(px - 5, py - 12, 10, 24, 4); x.fill();
+    } else if (c.t === '+') {
+      x.strokeStyle = '#fff4d6'; x.stroke();
+      x.fillStyle = '#fff4d6'; x.font = `900 28px ${FONT}`; x.fillText('+1', px, py + 1);
+    } else {
+      x.fillStyle = c.used ? '#6cc8ff' : '#2b6d99'; x.fill();
+      x.strokeStyle = '#eaf7ff';
+      x.save(); x.translate(px, py); if (c.t === 'v') x.rotate(Math.PI / 2);
+      x.beginPath(); x.moveTo(-15, 0); x.lineTo(15, 0); x.moveTo(-8, -7); x.lineTo(-15, 0); x.lineTo(-8, 7); x.moveTo(8, -7); x.lineTo(15, 0); x.lineTo(8, 7); x.stroke();
+      x.restore();
+    }
+  }
+}

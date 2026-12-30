@@ -1,0 +1,70 @@
+<!DOCTYPE html>
+<html lang="es">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+<title>Brick Blast</title>
+<meta name="description" content="Lanza bolas, rompe todos los ladrillos y no dejes que lleguen abajo.">
+<meta name="theme-color" content="#13202b">
+<meta name="mobile-web-app-capable" content="yes">
+<meta name="apple-mobile-web-app-capable" content="yes">
+<meta name="apple-mobile-web-app-status-bar-style" content="black-translucent">
+<meta name="apple-mobile-web-app-title" content="Brick Blast">
+<link rel="manifest" href="manifest.webmanifest">
+<link rel="icon" href="iconos/icono-192.png">
+<link rel="apple-touch-icon" href="iconos/icono-180.png">
+<link rel="stylesheet" href="css/style.css">
+</head>
+<body>
+<div id="app">
+  <section class="screen" id="menu">
+    <div class="topline"><span class="coins"><i></i><b data-coins>0</b></span><button class="icon" id="toSettings" aria-label="Ajustes">⚙︎</button></div>
+    <h1 aria-label="Brick Blast"><span aria-hidden="true"><b>B</b><b>R</b><b>I</b><b>C</b><b>K</b></span><span aria-hidden="true"><b>B</b><b>L</b><b>A</b><b>S</b><b>T</b></span></h1>
+    <div class="stack">
+      <button class="btn main" id="playLevel"><strong>Jugar</strong><small id="levelInfo"></small></button>
+      <button class="btn alt" id="playEndless"><strong>Infinito</strong><small id="endlessInfo"></small></button>
+      <div class="pair"><button class="btn flat" id="toLevels">Niveles</button><button class="btn flat" id="toShop">Bolas</button></div>
+    </div>
+    <p class="install" id="install" hidden>Para no perder tu progreso, instálalo: toca <b>Compartir</b> y luego <b>Añadir a pantalla de inicio</b>. Juega siempre desde ese icono.</p>
+  </section>
+
+  <section class="screen" id="levels" hidden>
+    <header><button class="icon back" aria-label="Volver">‹</button><h2>Niveles</h2><span id="starTotal"></span></header>
+    <div class="scroll grid" id="levelGrid"></div>
+  </section>
+
+  <section class="screen" id="shop" hidden>
+    <header><button class="icon back" aria-label="Volver">‹</button><h2>Bolas</h2><span class="coins"><i></i><b data-coins>0</b></span></header>
+    <div class="scroll skins" id="skinGrid"></div>
+  </section>
+
+  <section class="screen" id="settings" hidden>
+    <header><button class="icon back" aria-label="Volver">‹</button><h2>Ajustes</h2><span></span></header>
+    <div class="scroll panel">
+      <button class="btn flat" id="sound"></button>
+      <p id="stats"></p>
+      <h3>Copia de seguridad</h3>
+      <p>El progreso se guarda solo en este teléfono. Copia tu código y guárdalo en Notas para recuperarlo en otro dispositivo.</p>
+      <button class="btn main" id="copyCode">Copiar mi código</button>
+      <label for="code">¿Ya tienes un código? Pégalo aquí</label>
+      <textarea id="code" rows="4" autocomplete="off" autocapitalize="off" autocorrect="off" spellcheck="false"></textarea>
+      <button class="btn alt" id="loadCode">Recuperar progreso</button>
+    </div>
+  </section>
+
+  <section class="screen" id="game" hidden>
+    <div class="hud"><button class="icon" id="pause" aria-label="Pausa">Ⅱ</button><div class="title"><strong id="hudTitle"></strong><small id="hudSub"></small></div><span class="coins"><i></i><b data-coins>0</b></span></div>
+    <div id="stage"><canvas id="cv"></canvas><p id="help" hidden>Arrastra para apuntar y suelta para lanzar</p></div>
+    <div class="tools" id="aimTools">
+      <button id="dbl"><strong>×2 bolas</strong><small class="price"><i></i>25</small></button>
+      <button id="zap"><strong>Quitar fila</strong><small class="price"><i></i>40</small></button>
+    </div>
+    <div class="tools" id="flyTools" hidden><button id="fast"><strong>Acelerar</strong></button><button id="recall"><strong>Recoger bolas</strong></button></div>
+  </section>
+
+  <div id="modal" hidden role="dialog" aria-modal="true" aria-labelledby="mTitle"><div class="card"><h2 id="mTitle"></h2><div id="mStars" hidden></div><p id="mText"></p><div class="stack" id="mBtns"></div></div></div>
+  <div id="toast" role="status"></div>
+</div>
+<script type="module" src="js/main.js"></script>
+</body>
+</html>

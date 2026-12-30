@@ -1,0 +1,232 @@
+import { Game, W, LAUNCH_Y, MIN_ANGLE, isSolid } from './engine.js';
+import { starsFor, levelPar } from './levels.js';
+import { load, store, exportCode, importCode, SKINS } from './save.js';
+import { Renderer } from './render.js';
+import { sfx, unlock, setSound } from './audio.js';
+
+const $ = (id) => document.getElementById(id);
+const PRICE = { dbl: 25, zap: 40, revive: 50 };
+let save = load();
+let game = null, screen = 'menu', aim = null, paused = false, combo = 0, updateReady = false, saveWarned = false;
+const view = new Renderer($('cv'));
+setSound(save.sound);
+
+function persist() {
+  if (!store(save) && !saveWarned) { saveWarned = true; toast('No se puede guardar. ¿Estás en modo privado?'); }
+}
+
+// ---------- Pantallas ----------
+let toastT;
+function toast(text) { $('toast').textContent = text; $('toast').classList.add('on'); clearTimeout(toastT); toastT = setTimeout(() => $('toast').classList.remove('on'), 2400); }
+
+function show(name) {
+  if (name === 'menu' && updateReady) return location.reload();
+  screen = name;
+  for (const s of document.querySelectorAll('.screen')) s.hidden = s.id !== name;
+  $('modal').hidden = true;
+  refresh();
+  if (name === 'game') resize();
+}
+
+const nextLevel = () => save.stars.length + 1;
+
+function refresh() {
+  for (const e of document.querySelectorAll('[data-coins]')) e.textContent = save.coins;
+  if (screen === 'menu') {
+    const run = save.runs.level;
+    $('levelInfo').textContent = run ? `Continuar nivel ${run.level}` : `Nivel ${nextLevel()}`;
+    $('endlessInfo').textContent = save.runs.endless ? `Continuar en la ola ${save.runs.endless.turn}` : save.best ? `Récord: ola ${save.best}` : 'Aguanta todo lo que puedas';
+  } else if (screen === 'levels') drawLevels();
+  else if (screen === 'shop') drawShop();
+  else if (screen === 'settings') {
+    $('sound').textContent = `Sonido: ${save.sound ? 'activado' : 'desactivado'}`;
+    $('stats').textContent = `Ladrillos rotos: ${save.broken} · Récord infinito: ola ${save.best}`;
+  } else if (screen === 'game') drawHud();
+}
+
+function el(tag, props = {}, ...kids) { const e = Object.assign(document.createElement(tag), props); e.append(...kids); return e; }
+function starRow(n, tag = 'small') { return el(tag, {}, el('b', { textContent: '★'.repeat(n) }), '★'.repeat(3 - n)); }
+
+function drawLevels() {
+  const next = nextLevel(), total = Math.ceil((next + 20) / 20) * 20;
+  $('starTotal').textContent = `${save.stars.reduce((a, b) => a + b, 0)} ★`;
+  $('levelGrid').replaceChildren(...Array.from({ length: total }, (_, i) => {
+    const n = i + 1, b = el('button', { disabled: n > next, className: n === next ? 'next' : '', onclick: () => chooseLevel(n) }, String(n), starRow(save.stars[i] || 0));
+    b.setAttribute('aria-label', `Nivel ${n}${n > next ? ', bloqueado' : ''}`);
+    return b;
+  }));
+  $('levelGrid').querySelector('.next')?.scrollIntoView({ block: 'center' });
+}
+
+function drawShop() {
+  $('skinGrid').replaceChildren(...SKINS.map((s) => {
+    const own = save.skins.includes(s.id), on = save.skin === s.id;
+    const dot = el('span', { className: 'dot' });
+    dot.style.background = s.color === 'rainbow' ? 'conic-gradient(#ff6b57,#ffd43b,#48d1b5,#6cc8ff,#ff8ad8,#ff6b57)' : s.color;
+    const info = own ? el('small', { textContent: on ? 'En uso' : 'Usar' }) : el('small', {}, el('span', { className: 'price' }, el('i'), String(s.price)));
+    return el('button', { className: on ? 'on' : '', onclick: () => {
+      if (!own) {
+        if (save.coins < s.price) return toast(`Te faltan ${s.price - save.coins} monedas`);
+        save.coins -= s.price; save.skins.push(s.id); sfx.coin();
+      } else sfx.tap();
+      save.skin = s.id; persist(); refresh();
+    } }, dot, s.name, info);
+  }));
+}
+
+function drawHud() {
+  if (!game) return;
+  const end = game.mode === 'endless';
+  $('hudTitle').textContent = end ? `Ola ${game.turn}` : `Nivel ${game.level}`;
+  $('hudSub').textContent = end ? `Récord ${Math.max(save.best, game.turn)}` : `Tiro ${game.turn} · 3★ en ${Math.ceil(levelPar(game.level) * 0.85)}`;
+  const fly = game.phase === 'fly';
+  $('aimTools').hidden = fly; $('flyTools').hidden = !fly;
+  $('dbl').disabled = game.dbl || save.coins < PRICE.dbl; $('dbl').classList.toggle('on', game.dbl);
+  $('zap').disabled = save.coins < PRICE.zap;
+  $('help').hidden = save.seenHelp || fly;
+}
+
+function modal(title, text, buttons, stars) {
+  $('mTitle').textContent = title; $('mText').textContent = text;
+  $('mStars').hidden = !stars; if (stars) $('mStars').replaceChildren(starRow(stars, 'span'));
+  $('mBtns').replaceChildren(...buttons.map(([label, cls, fn]) => el('button', { className: `btn ${cls}`, textContent: label, onclick: () => { $('modal').hidden = true; paused = false; sfx.tap(); fn(); } })));
+  $('modal').hidden = false; paused = true;
+}
+
+// ---------- Partida ----------
+function start(g) { game = g; aim = null; paused = false; view.reset(); saveRun(); show('game'); view.drop = 1; }
+function saveRun() { save.runs[game.mode] = game.phase === 'aim' ? game.snapshot() : null; persist(); }
+const resume = (mode) => start(new Game(structuredClone(save.runs[mode])));
+
+function chooseLevel(n) {
+  const run = save.runs.level;
+  if (run && run.level === n) return resume('level');
+  if (run) return modal('Tienes una partida', `Dejaste el nivel ${run.level} a medias. Si empiezas el ${n}, se perderá.`, [
+    [`Seguir en el ${run.level}`, 'main', () => resume('level')], [`Empezar el ${n}`, 'flat', () => start(Game.level(n))], ['Cancelar', 'flat', () => {}]]);
+  start(Game.level(n));
+}
+
+function finishTurn(e) {
+  save.coins += e.coins;
+  if (game.mode === 'endless') save.best = Math.max(save.best, game.turn);
+  saveRun();
+  if (game.phase === 'won') win(); else if (game.phase === 'over') lose();
+  refresh();
+}
+
+function win() {
+  const n = game.level, stars = starsFor(n, game.turn), old = save.stars[n - 1] || 0;
+  const prize = 5 + Math.max(0, stars - old) * 5;
+  save.stars[n - 1] = Math.max(old, stars); save.coins += prize; persist();
+  sfx.win();
+  modal('¡Nivel superado!', `Lo lograste en ${game.turn} ${game.turn === 1 ? 'tiro' : 'tiros'}.\nGanas ${prize} monedas.`, [
+    ['Siguiente nivel', 'main', () => start(Game.level(n + 1))], ['Repetir', 'flat', () => start(Game.level(n))], ['Menú', 'flat', () => show('menu')]], stars);
+}
+
+function lose() {
+  sfx.lose();
+  const again = () => start(game.mode === 'endless' ? Game.endless() : Game.level(game.level));
+  const b = [['Intentar de nuevo', 'alt', again], ['Menú', 'flat', () => show('menu')]];
+  if (!game.revived && save.coins >= PRICE.revive) b.unshift([`Seguir por ${PRICE.revive} monedas`, 'main', () => {
+    save.coins -= PRICE.revive; game.revive(); view.drop = 0; events(); saveRun(); refresh();
+  }]);
+  modal('Llegaron abajo', game.mode === 'endless' ? `Aguantaste hasta la ola ${game.turn}.\nTu récord es la ola ${save.best}.` : `El nivel ${game.level} se resiste. Prueba a meter las bolas por un hueco para que reboten arriba.`, b);
+}
+
+function events() {
+  while (game.events.length) {
+    const list = game.events; game.events = [];
+    for (const e of list) {
+      if (e.type === 'hit') { view.hit(e.cell); sfx.hit(view.heat(e.cell, game.ref)); }
+      else if (e.type === 'break') { view.burst(e.cell, game.ref); view.bump(2); sfx.break(combo++); save.broken++; if (combo % 10 === 0) view.pop(e.cell, `¡${combo} seguidos!`); }
+      else if (e.type === 'boom') { view.burst(e.cell, game.ref, 24); view.bump(12); sfx.boom(); }
+      else if (e.type === 'laser') { view.beam(e.cell); sfx.laser(); }
+      else if (e.type === 'zap') { view.beam({ t: 'h', r: e.row, c: 0 }); view.bump(8); sfx.boom(); }
+      else if (e.type === 'coin') { view.pop(e.cell, '+1', '#ffc53d'); sfx.coin(); }
+      else if (e.type === 'ball') { view.pop(e.cell, '+1 bola'); sfx.ball(); }
+      else if (e.type === 'shift') view.drop = e.rows;
+      else if (e.type === 'turn') finishTurn(e);
+    }
+  }
+}
+
+// ---------- Apuntar ----------
+const stage = $('stage');
+let finger = null;
+function point(ev) {
+  const b = $('cv').getBoundingClientRect(), x = (ev.clientX - b.left) / b.width * W, y = (ev.clientY - b.top) / b.width * W;
+  const dy = LAUNCH_Y - y;
+  aim = dy < 25 ? null : Math.max(MIN_ANGLE, Math.min(Math.PI - MIN_ANGLE, Math.atan2(dy, x - game.launchX)));
+}
+stage.addEventListener('pointerdown', (ev) => {
+  if (finger !== null || paused || game?.phase !== 'aim') return;
+  finger = ev.pointerId; stage.setPointerCapture(finger); point(ev);
+});
+stage.addEventListener('pointermove', (ev) => { if (ev.pointerId === finger) point(ev); });
+stage.addEventListener('pointerup', (ev) => {
+  if (ev.pointerId !== finger) return;
+  finger = null; point(ev);
+  const a = aim; aim = null;
+  if (a === null || paused) return;
+  combo = 0;
+  if (game.shoot(a)) { save.seenHelp = true; sfx.shoot(); refresh(); }
+});
+stage.addEventListener('pointercancel', () => { finger = null; aim = null; });
+stage.addEventListener('touchmove', (e) => e.preventDefault(), { passive: false });
+document.addEventListener('gesturestart', (e) => e.preventDefault());
+
+function resize() { if (stage.clientWidth) view.resize(stage.clientWidth, stage.clientHeight); }
+new ResizeObserver(resize).observe(stage);
+
+let last = 0;
+function frame(now) {
+  requestAnimationFrame(frame);
+  const dt = Math.min(0.05, (now - last) / 1000 || 0); last = now;
+  if (screen !== 'game' || !game || !view.k) return;
+  if (!paused) { game.update(dt); events(); }
+  view.draw(game, dt, aim, SKINS.find((s) => s.id === save.skin).color);
+}
+requestAnimationFrame(frame);
+
+// ---------- Botones ----------
+document.addEventListener('pointerup', unlock);
+document.addEventListener('click', unlock);
+$('playLevel').onclick = () => { sfx.tap(); save.runs.level ? resume('level') : start(Game.level(nextLevel())); };
+$('playEndless').onclick = () => { sfx.tap(); save.runs.endless ? resume('endless') : start(Game.endless()); };
+$('toLevels').onclick = () => show('levels');
+$('toShop').onclick = () => show('shop');
+$('toSettings').onclick = () => show('settings');
+for (const b of document.querySelectorAll('.back')) b.onclick = () => show('menu');
+$('pause').onclick = () => modal('Pausa', 'Tu partida se guarda sola después de cada tiro.', [
+  ['Seguir', 'main', () => {}],
+  ['Empezar de nuevo', 'flat', () => start(game.mode === 'endless' ? Game.endless() : Game.level(game.level))],
+  ['Menú', 'flat', () => show('menu')]]);
+$('dbl').onclick = () => { if (game.phase !== 'aim' || game.dbl || save.coins < PRICE.dbl) return; save.coins -= PRICE.dbl; game.dbl = true; sfx.ball(); saveRun(); refresh(); };
+$('zap').onclick = () => { if (game.phase !== 'aim' || save.coins < PRICE.zap || !game.cells.some(isSolid)) return; save.coins -= PRICE.zap; combo = 0; game.zap(); events(); if (game.phase === 'aim') saveRun(); refresh(); };
+$('fast').onclick = () => { game.speed = 4; };
+$('recall').onclick = () => game.recall();
+$('sound').onclick = () => { save.sound = !save.sound; setSound(save.sound); unlock(); persist(); refresh(); };
+$('copyCode').onclick = async () => {
+  const code = exportCode(save);
+  try { await navigator.clipboard.writeText(code); toast('Código copiado'); }
+  catch { $('code').value = code; $('code').select(); toast('Cópialo del recuadro de abajo'); }
+};
+$('loadCode').onclick = () => {
+  const d = importCode($('code').value);
+  if (!d) return toast('Ese código no es válido. Pégalo completo.');
+  modal('¿Recuperar este progreso?', `${d.stars.length} niveles, ${d.coins} monedas y récord en la ola ${d.best}.\nReemplazará lo que hay en este teléfono.`, [
+    ['Recuperar', 'main', () => { save = d; setSound(save.sound); persist(); $('code').value = ''; show('menu'); toast('Progreso recuperado'); }], ['Cancelar', 'flat', () => {}]]);
+};
+document.addEventListener('visibilitychange', () => { if (document.hidden) { finger = null; aim = null; if (screen === 'game' && game?.phase === 'fly' && !paused) $('pause').onclick(); } });
+
+// ---------- Instalación y modo sin conexión ----------
+const standalone = navigator.standalone || matchMedia('(display-mode: standalone)').matches;
+const ios = /iPhone|iPad|iPod/.test(navigator.userAgent) || (navigator.platform === 'MacIntel' && navigator.maxTouchPoints > 1);
+$('install').hidden = standalone || !ios;
+navigator.storage?.persist?.().catch(() => {});
+if ('serviceWorker' in navigator && location.protocol === 'https:') {
+  const first = !navigator.serviceWorker.controller;
+  navigator.serviceWorker.addEventListener('controllerchange', () => { if (first) return; updateReady = true; if (screen === 'menu') location.reload(); });
+  navigator.serviceWorker.register('sw.js', { updateViaCache: 'none' }).catch(() => {});
+}
+show('menu');

@@ -1,0 +1,3 @@
+Pon aqui las capturas de pantalla, ideas o imagenes de referencia.
+Luego dime el nombre del archivo (o "mira la ultima captura") y la reviso.
+Esta carpeta NO se sube a GitHub; solo este texto.
