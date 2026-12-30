@@ -120,7 +120,7 @@ export class Renderer {
     this.shake *= Math.exp(-dt * 12);
     const sx = (Math.random() - 0.5) * this.shake, sy = (Math.random() - 0.5) * this.shake;
     x.setTransform(this.k, 0, 0, this.k, 0, 0);
-    x.clearRect(0, 0, W, H);
+    x.clearRect(0, 0, W + 5, H + 5);
     x.fillStyle = 'rgba(255,255,255,.035)';
     for (let r = 0; r < ROWS; r++) for (let c = r % 2; c < COLS; c += 2) x.fillRect(c * CELL, r * CELL, CELL, CELL);
     x.translate(sx, sy);

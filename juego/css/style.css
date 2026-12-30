@@ -86,8 +86,9 @@ textarea{width:100%;padding:12px;border-radius:14px;border:2px solid var(--line)
 .panel ul{padding-left:20px;color:var(--soft);font-size:15px;display:grid;gap:8px}.panel li b{color:var(--cream)}
 #stage{flex:1;min-height:0;position:relative;display:grid;place-items:center;touch-action:none;margin:6px 0}
 #cv{display:block;background:var(--board);border-radius:10px}
-#help,#cancel{position:absolute;left:0;right:0;bottom:17%;text-align:center;font-weight:800;font-size:18px;pointer-events:none;padding:0 24px}
+#help,#cancel,#hammerHint{position:absolute;left:0;right:0;bottom:17%;text-align:center;font-weight:800;font-size:18px;pointer-events:none;padding:0 24px}
 .tools{display:grid;grid-template-columns:1fr 1fr;gap:12px}
+#aimTools{grid-template-columns:repeat(3,1fr);gap:8px}#aimTools button{padding:0 2px;font-size:14px}
 .tools button{height:54px;border-radius:16px;background:var(--bg2);line-height:1.2;font-size:15px}
 .tools strong{display:block;font-weight:800}
 .tools button:disabled{opacity:.45}

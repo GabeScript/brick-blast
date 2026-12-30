@@ -1,4 +1,4 @@
-import { Game, CHEST_COINS, W, LAUNCH_Y, MIN_ANGLE } from './engine.js';
+import { Game, CHEST_COINS, COLS, W, LAUNCH_Y, MIN_ANGLE } from './engine.js';
 import { starsFor, levelKind, waveKind, pictureFor } from './levels.js';
 import { load, store, exportCode, importCode } from './save.js';
 import { SKINS, THEMES, SHELVES, UPGRADE_PRICES, UPGRADE_BALLS, take, upgrade } from './shop.js';
@@ -10,7 +10,7 @@ import { Renderer } from './render.js';
 import { sfx, unlock, setSound, setMusic, setTense, sleep, wake } from './audio.js';
 
 const $ = (id) => document.getElementById(id);
-const PRICE = { dbl: 25, zap: 40, revive: 50 };
+const PRICE = { dbl: 25, hammer: 20, zap: 40, revive: 50 };
 let save = load();
 let game = null, screen = 'menu', aim = null, paused = false, combo = 0, updateReady = false, saveWarned = false;
 const view = new Renderer($('cv'));
@@ -222,6 +222,7 @@ function drawHud() {
   const fly = game.phase === 'fly';
   $('aimTools').hidden = fly; $('flyTools').hidden = !fly;
   $('dbl').disabled = game.dbl || save.coins < PRICE.dbl; $('dbl').classList.toggle('on', game.dbl);
+  $('hammer').disabled = save.coins < PRICE.hammer || !game.canZap();
   $('zap').disabled = save.coins < PRICE.zap || !game.canZap();
   $('fast').classList.toggle('on', game.speed > 1);
   $('bar').hidden = end; drawBar();
@@ -274,7 +275,7 @@ const ATTACK_TEXT = {
   cura: ['¡Curación!', 'El jefe recuperó vida'],
 };
 let bestBefore = 0;
-function start(g) { game = g; setTense(!!g.boss); dropShot(); dropAim(); bestBefore = save.best; aim = null; paused = false; view.reset(); saveRun(); show('game'); view.drop = 1; tip(); if (game.phase === 'over') lose(); }
+function start(g) { game = g; setTense(!!g.boss); dropShot(); dropAim(); setHammer(false); bestBefore = save.best; aim = null; paused = false; view.reset(); saveRun(); show('game'); view.drop = 1; tip(); if (game.phase === 'over') lose(); }
 const canRevive = () => game.phase === 'over' && !game.revived && save.coins >= PRICE.revive;
 function saveRun() { save.runs[game.mode] = game.phase === 'aim' || canRevive() ? game.snapshot() : null; persist(); }
 const newEndless = () => Game.endless(save.up * UPGRADE_BALLS);
@@ -357,7 +358,8 @@ function events() {
 
 // ---------- Apuntar ----------
 const stage = $('stage');
-let finger = null;
+let finger = null, hammer = false;
+function setHammer(on) { hammer = on; $('hammerHint').hidden = !on; $('hammer').classList.toggle('on', on); if (on) $('help').hidden = true; }
 const tracker = new AimTracker();
 function dropAim() { finger = null; aim = null; tracker.reset(); $('cancel').hidden = true; if (game) $('help').hidden = save.seenHelp || game.phase === 'fly'; }
 function point(ev) {
@@ -369,8 +371,19 @@ function point(ev) {
   $('cancel').hidden = aim !== null || !tracker.list.some((s) => s.angle !== null);
   if (!$('cancel').hidden) $('help').hidden = true;
 }
+function strike(ev) {
+  const b = $('cv').getBoundingClientRect(), k = COLS / b.width;
+  const coins = game.smash(Math.floor((ev.clientX - b.left) * k), Math.floor((ev.clientY - b.top) * k));
+  if (coins < 0) return toast('Toca un ladrillo');
+  setHammer(false);
+  save.coins += coins - PRICE.hammer; combo = 0;
+  sfx.boom(); view.bump(6); events(); commitShot();
+  if (game.phase === 'aim') saveRun();
+  refresh();
+}
 function grab(ev) {
   if (finger !== null || paused || game?.phase !== 'aim') return;
+  if (hammer) { if (ev.type === 'pointerdown') strike(ev); return; }
   tracker.reset(); finger = ev.pointerId; stage.setPointerCapture(finger); point(ev);
 }
 stage.addEventListener('pointerdown', grab);
@@ -398,7 +411,7 @@ function frame(now) {
   if (!paused) { game.update(dt); events(); }
   // En reposo dibuja a unos 30 cuadros por segundo para gastar menos batería.
   rest += dt;
-  const demo = !save.seenHelp && !aim && !paused && game.phase === 'aim' && !view.drop;
+  const demo = !save.seenHelp && !hammer && !aim && !paused && game.phase === 'aim' && !view.drop;
   if (!aim && !demo && game.phase !== 'fly' && view.still && rest < 0.03) return;
   const step = Math.min(0.05, rest); rest = 0;
   view.draw(game, step, aim, skinColor(), save.trail);
@@ -421,8 +434,9 @@ $('pause').onclick = () => modal('Pausa', 'Tu partida se guarda sola después de
   ['Seguir', 'main', () => {}],
   ['Empezar de nuevo', 'flat', () => start(game.mode === 'endless' ? newEndless() : Game.level(game.level))],
   ['Menú', 'flat', () => show('menu')]]);
-$('dbl').onclick = () => { if (game.phase !== 'aim' || game.dbl || save.coins < PRICE.dbl) return; save.coins -= PRICE.dbl; game.dbl = true; sfx.ball(); saveRun(); refresh(); };
-$('zap').onclick = () => { if (game.phase !== 'aim' || save.coins < PRICE.zap || !game.canZap()) return; save.coins -= PRICE.zap; combo = 0; save.coins += game.zap(); events(); commitShot(); if (game.phase === 'aim') saveRun(); refresh(); };
+$('dbl').onclick = () => { if (game.phase !== 'aim' || game.dbl || save.coins < PRICE.dbl) return; setHammer(false); save.coins -= PRICE.dbl; game.dbl = true; sfx.ball(); saveRun(); refresh(); };
+$('hammer').onclick = () => { if (game.phase !== 'aim' || save.coins < PRICE.hammer || !game.canZap()) return; sfx.tap(); setHammer(!hammer); if (!hammer) refresh(); };
+$('zap').onclick = () => { if (game.phase !== 'aim' || save.coins < PRICE.zap || !game.canZap()) return; setHammer(false); save.coins -= PRICE.zap; combo = 0; save.coins += game.zap(); events(); commitShot(); if (game.phase === 'aim') saveRun(); refresh(); };
 $('fast').onclick = () => { save.fast = !save.fast; game.speed = save.fast ? 4 : 1; persist(); drawHud(); };
 $('recall').onclick = () => game.recall();
 $('sound').onclick = () => { save.sound = !save.sound; setSound(save.sound); unlock(); sfx.tap(); persist(); refresh(); };

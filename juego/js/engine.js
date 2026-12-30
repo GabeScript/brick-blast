@@ -322,6 +322,18 @@ export class Game {
     return coins;
   }
 
+  // Martillo: rompe un ladrillo elegido. Devuelve las monedas ganadas, o -1 si ahí no se puede.
+  smash(c, r) {
+    const cell = c >= 0 && c < COLS && r >= 0 && r < ROWS ? this.grid[r * COLS + c] : null;
+    if (this.phase !== 'aim' || !cell || !isSolid(cell) || cell.t === 'B') return -1;
+    this.coins = 0;
+    this.damage(cell, cell.hp);
+    const coins = this.coins;
+    this.coins = this.bossHit = 0;
+    if (!this.bricksLeft()) this.settle();
+    return coins;
+  }
+
   revive() {
     if (this.phase !== 'over' || this.revived) return false;
     if (this.limit) { this.limit += 3; this.revived = true; this.phase = 'aim'; return true; }

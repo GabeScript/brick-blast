@@ -68,6 +68,7 @@
         <li><b>Jefe:</b> sale cada 10 niveles. No baja, pero invoca una fila tras cada tiro. Rómpelo para ganar. Cada 3 tiros prepara un ataque: golpéalo lo suficiente en ese tiro y lo evitas.</li>
         <li><b>Reto de tiros:</b> niveles 5, 15, 25… Nada baja, pero los tiros están contados.</li>
         <li><b>Dibujos:</b> niveles 8, 13, 18… El tablero solo baja cada 2 tiros.</li>
+        <li><b>Ayudas:</b> con monedas puedes duplicar las bolas, romper un ladrillo con el martillo o quitar la fila de abajo.</li>
         <li><b>Láser azul:</b> cada bola que lo toca golpea toda su fila o columna.</li>
       </ul>
       <h3>Copia de seguridad</h3>
@@ -82,9 +83,10 @@
   <section class="screen" id="game" hidden>
     <div class="hud"><button class="icon" id="pause" aria-label="Pausa"><i class="bars"></i></button><div class="title"><strong id="hudTitle"></strong><small id="hudSub"></small></div><span class="coins"><i></i><b data-coins>0</b></span></div>
     <div id="bar" role="progressbar" aria-label="Nivel completado" aria-valuemin="0" aria-valuemax="100"><i></i></div>
-    <div id="stage"><canvas id="cv"></canvas><p id="help" hidden>Arrastra, apunta y suelta</p><p id="cancel" hidden>Suelta para cancelar</p></div>
+    <div id="stage"><canvas id="cv"></canvas><p id="help" hidden>Arrastra, apunta y suelta</p><p id="cancel" hidden>Suelta para cancelar</p><p id="hammerHint" hidden>Toca el ladrillo que quieras romper</p></div>
     <div class="tools" id="aimTools">
       <button id="dbl"><strong>×2 bolas</strong><small class="price"><i></i>25</small></button>
+      <button id="hammer"><strong>Martillo</strong><small class="price"><i></i>20</small></button>
       <button id="zap"><strong>Quitar fila</strong><small class="price"><i></i>40</small></button>
     </div>
     <div class="tools" id="flyTools" hidden><button id="fast"><strong>Acelerar</strong></button><button id="recall"><strong>Recoger bolas</strong></button></div>

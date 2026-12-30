@@ -166,6 +166,12 @@ test('logros: por etapas, se cobran una vez y cuentan lo ya hecho', () => {
   s.broken = 1e6; claimAch(s, 'broken'); claimAch(s, 'broken'); assert.equal(claimAch(s, 'broken'), 0); assert.ok(achievements(s).find((a) => a.id === 'broken').full);
   assert.equal(readyAch(clean({})).length, 0); assert.equal(clean({ ach: { broken: 99, levels: 'x' } }).ach.broken, 4);
 });
+test('martillo: rompe uno, explota bombas, abre cofres y no toca al jefe', () => {
+  let g = solo([b(1, 2, 50), b(4, 4, 50)]); assert.equal(g.smash(0, 0), -1); assert.equal(g.smash(-1, 99), -1); assert.equal(g.smash(1, 2), 0); assert.equal(g.cells.length, 1); assert.equal(g.phase, 'aim');
+  assert.equal(g.smash(4, 4), 0); assert.equal(g.phase, 'won');
+  g = solo([b(3, 3, 9, 'x'), b(2, 3, 5), b(6, 6, 9, 'k')]); g.smash(3, 3); assert.deepEqual(g.cells.map((c) => c.t), ['k']); assert.equal(g.smash(6, 6), 5);
+  g = Game.level(10); const hp = g.boss.hp; assert.equal(g.smash(3, 1), -1); assert.equal(g.boss.hp, hp);
+});
 test('los retos siempre tienen láseres y huecos', () => { for (let n = 5; n <= 500; n += 10) { const g = Game.level(n); assert.ok(g.cells.filter((c) => 'hv'.includes(c.t)).length >= 3); assert.ok(g.cells.filter(isSolid).length <= 23); assert.equal(new Set(g.cells.map((c) => c.r * 7 + c.c)).size, g.cells.length); } });
 test('200 niveles válidos y siempre iguales', () => { for (let n = 1; n <= 200; n++) { const l = buildLevel(n); assert.deepEqual(l, buildLevel(n)); assert.ok(l.rows.some((r) => r.some(isSolid))); } });
 test('código de respaldo: ida y vuelta, y rechaza códigos rotos', () => {
