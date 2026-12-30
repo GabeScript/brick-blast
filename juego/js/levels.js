@@ -45,20 +45,22 @@ export function buildLevel(n) {
   const rnd = rngFrom(n * 7919 + 13);
   const total = Math.min(6 + Math.floor(n / 3), 18);
   const balls = Math.min(18 + n, 90);
-  const hard = n % 10 === 0 ? 1.15 : 1;
+  const hard = n % 10 === 0 ? 1.1 : 1;
   const pattern = n === 1 ? PATTERNS[0] : PATTERNS[Math.floor(rnd() * PATTERNS.length)];
   // Los dibujos con más ladrillos les dan menos vida, para que la dificultad sea pareja.
   let count = 0;
   for (let r = 0; r < total; r++) for (let c = 0; c < COLS; c++) if (pattern(r, Math.abs(c - 3))) count++;
   const density = Math.max(0.65, Math.min(1.15, 4 * total / count));
-  const base = balls * Math.min(0.27 + n * 0.012, 0.78) * hard * density;
+  const base = balls * Math.min(0.27 + n * 0.011, 0.7) * hard * density;
   const wobble = rnd() * 6;
   const rows = [];
   for (let r = 0; r < total; r++) {
     const row = [];
+    // Nunca una fila cerrada: siempre queda un hueco para colar las bolas.
+    const gap = [0, 1, 2, 3].every((d) => pattern(r, d)) ? Math.floor(rnd() * COLS) : -1;
     for (let c = 0; c < COLS; c++) {
       const d = Math.abs(c - 3);
-      if (pattern(r, d)) {
+      if (pattern(r, d) && c !== gap) {
         const hp = Math.max(1, Math.round(base * (0.75 + 0.5 * Math.abs(Math.sin(r * 0.9 + d * 0.8 + wobble)))));
         row.push(brick(c, hp, n >= 5 && rnd() < 0.05 ? 'x' : 'b'));
       } else {

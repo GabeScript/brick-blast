@@ -5,6 +5,7 @@ import { Game, isSolid } from '../juego/js/engine.js';
 import { buildLevel } from '../juego/js/levels.js';
 import { clean, exportCode, importCode } from '../juego/js/save.js';
 import { cleanDaily, roll, missions, track, claim, claimGift, dayOf } from '../juego/js/daily.js';
+import { AimTracker } from '../juego/js/aim.js';
 import { play, run } from './bot.mjs';
 
 const solo = (cells, extra = {}) => new Game({ mode: 'level', level: 1, turn: 1, balls: 1, launchX: 350, cells, queue: [], ref: 5, revived: false, dbl: false, ...extra });
@@ -55,6 +56,13 @@ test('un guardado de la versión anterior conserva todo', () => {
   const d = clean({ coins: 90, best: 31, broken: 400, stars: [3, 1], skins: ['crema', 'menta'], skin: 'menta', runs: { endless: Game.endless().snapshot(), level: null } });
   assert.equal(d.coins, 90); assert.deepEqual(d.stars, [3, 1]); assert.ok(d.runs.endless); assert.equal(d.daily.day, '');
 });
+test('al soltar se ignora el temblor del dedo, pero no un giro rápido', () => {
+  const t = new AimTracker(); t.add(1, 0); t.add(1.2, 100); t.add(1.23, 190); assert.equal(t.release(200), 1.2);
+  t.reset(); t.add(1, 0); t.add(1.6, 190); assert.equal(t.release(200), 1.6);
+  t.reset(); t.add(1.1, 0); assert.equal(t.release(10), 1.1);
+  t.add(null, 50); assert.equal(t.release(60), null); t.reset(); assert.equal(t.release(1), null);
+});
+test('ningún nivel tiene filas cerradas', () => { for (let n = 1; n <= 200; n++) for (const r of buildLevel(n).rows) assert.ok(r.filter(isSolid).length < 7, `nivel ${n}`); });
 test('200 niveles válidos y siempre iguales', () => { for (let n = 1; n <= 200; n++) { const l = buildLevel(n); assert.deepEqual(l, buildLevel(n)); assert.ok(l.rows.some((r) => r.some(isSolid))); } });
 test('código de respaldo: ida y vuelta, y rechaza códigos rotos', () => {
   const d = clean({ coins: 77, best: 12, stars: [3, 2], skins: ['menta'], skin: 'menta' }), c = exportCode(d);

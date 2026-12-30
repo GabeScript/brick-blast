@@ -2,6 +2,7 @@ import { Game, W, LAUNCH_Y, MIN_ANGLE, isSolid } from './engine.js';
 import { starsFor, levelPar } from './levels.js';
 import { load, store, exportCode, importCode, SKINS } from './save.js';
 import { roll, missions, track, claim, gift, claimGift, pending } from './daily.js';
+import { AimTracker } from './aim.js';
 import { Renderer } from './render.js';
 import { sfx, unlock, setSound } from './audio.js';
 
@@ -204,25 +205,30 @@ function events() {
 // ---------- Apuntar ----------
 const stage = $('stage');
 let finger = null;
+const tracker = new AimTracker();
+function dropAim() { finger = null; aim = null; tracker.reset(); $('cancel').hidden = true; if (game) $('help').hidden = save.seenHelp || game.phase === 'fly'; }
 function point(ev) {
   const b = $('cv').getBoundingClientRect(), x = (ev.clientX - b.left) / b.width * W, y = (ev.clientY - b.top) / b.width * W;
   const dy = LAUNCH_Y - y;
   aim = dy < 25 ? null : Math.max(MIN_ANGLE, Math.min(Math.PI - MIN_ANGLE, Math.atan2(dy, x - game.launchX)));
+  tracker.add(aim, ev.timeStamp);
+  // El aviso solo sale si ya estaba apuntando y bajó el dedo hasta el suelo.
+  $('cancel').hidden = aim !== null || !tracker.list.some((s) => s.angle !== null);
+  if (!$('cancel').hidden) $('help').hidden = true;
 }
 stage.addEventListener('pointerdown', (ev) => {
   if (finger !== null || paused || game?.phase !== 'aim') return;
-  finger = ev.pointerId; stage.setPointerCapture(finger); point(ev);
+  tracker.reset(); finger = ev.pointerId; stage.setPointerCapture(finger); point(ev);
 });
 stage.addEventListener('pointermove', (ev) => { if (ev.pointerId === finger) point(ev); });
 stage.addEventListener('pointerup', (ev) => {
   if (ev.pointerId !== finger) return;
-  finger = null; point(ev);
-  const a = aim; aim = null;
+  const a = tracker.release(ev.timeStamp); dropAim();
   if (a === null || paused) return;
   combo = 0;
   if (game.shoot(a)) { save.seenHelp = true; sfx.shoot(); refresh(); }
 });
-stage.addEventListener('pointercancel', () => { finger = null; aim = null; });
+stage.addEventListener('pointercancel', dropAim);
 stage.addEventListener('touchmove', (e) => e.preventDefault(), { passive: false });
 document.addEventListener('gesturestart', (e) => e.preventDefault());
 
@@ -269,7 +275,7 @@ $('loadCode').onclick = () => {
   modal('¿Recuperar este progreso?', `${d.stars.length} niveles, ${d.coins} monedas y récord en la ola ${d.best}.\nReemplazará lo que hay en este teléfono.`, [
     ['Recuperar', 'main', () => { save = d; setSound(save.sound); persist(); $('code').value = ''; show('menu'); toast('Progreso recuperado'); }], ['Cancelar', 'flat', () => {}]]);
 };
-document.addEventListener('visibilitychange', () => { if (!document.hidden) refresh(); if (document.hidden) { finger = null; aim = null; if (screen === 'game' && game?.phase === 'fly' && !paused) $('pause').onclick(); } });
+document.addEventListener('visibilitychange', () => { if (!document.hidden) refresh(); if (document.hidden) { dropAim(); if (screen === 'game' && game?.phase === 'fly' && !paused) $('pause').onclick(); } });
 
 // ---------- Instalación y modo sin conexión ----------
 const standalone = navigator.standalone || matchMedia('(display-mode: standalone)').matches;

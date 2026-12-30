@@ -33,7 +33,7 @@ export class Game {
 
   static level(n) {
     const def = buildLevel(n);
-    const g = new Game({ mode: 'level', level: n, turn: 1, balls: def.balls, launchX: W / 2, cells: [], queue: def.rows, ref: def.ref, revived: false, dbl: false });
+    const g = new Game({ mode: 'level', level: n, turn: 1, balls: def.balls, launchX: W / 2, cells: [], queue: def.rows, totalHp: def.rows.flat().reduce((s, c) => s + (c.max || 0), 0), ref: def.ref, revived: false, dbl: false });
     for (let i = 0; i < 5; i++) g.shiftRows();
     g.events = [];
     return g;
@@ -41,8 +41,8 @@ export class Game {
 
   // Solo se guarda entre tiros, cuando el tablero está quieto.
   snapshot() {
-    const { mode, level, turn, balls, launchX, ref, revived, dbl } = this;
-    return JSON.parse(JSON.stringify({ mode, level, turn, balls, launchX, ref, revived, dbl, cells: this.cells, queue: this.queue }));
+    const { mode, level, turn, balls, launchX, ref, revived, dbl, totalHp } = this;
+    return JSON.parse(JSON.stringify({ mode, level, turn, balls, launchX, ref, revived, dbl, totalHp, cells: this.cells, queue: this.queue }));
   }
 
   index() {
