@@ -1,6 +1,7 @@
 import { Game, W, LAUNCH_Y, MIN_ANGLE, isSolid } from './engine.js';
 import { starsFor, levelPar } from './levels.js';
 import { load, store, exportCode, importCode, SKINS } from './save.js';
+import { roll, missions, track, claim, gift, claimGift, pending } from './daily.js';
 import { Renderer } from './render.js';
 import { sfx, unlock, setSound } from './audio.js';
 
@@ -31,12 +32,16 @@ function show(name) {
 const nextLevel = () => save.stars.length + 1;
 
 function refresh() {
+  roll(save.daily);
   for (const e of document.querySelectorAll('[data-coins]')) e.textContent = save.coins;
   if (screen === 'menu') {
+    const n = pending(save.daily);
+    $('badge').hidden = !n; $('badge').textContent = n;
     const run = save.runs.level;
     $('levelInfo').textContent = run ? `Continuar nivel ${run.level}` : `Nivel ${nextLevel()}`;
     $('endlessInfo').textContent = save.runs.endless ? `Continuar en la ola ${save.runs.endless.turn}` : save.best ? `Récord: ola ${save.best}` : 'Aguanta todo lo que puedas';
   } else if (screen === 'levels') drawLevels();
+  else if (screen === 'daily') drawDaily();
   else if (screen === 'shop') drawShop();
   else if (screen === 'settings') {
     $('sound').textContent = `Sonido: ${save.sound ? 'activado' : 'desactivado'}`;
@@ -56,6 +61,27 @@ function drawLevels() {
     return b;
   }));
   $('levelGrid').querySelector('.next')?.scrollIntoView({ block: 'center' });
+}
+
+function drawDaily() {
+  const d = save.daily, g = gift(d);
+  const pay = (n) => { if (!n) return; save.coins += n; persist(); sfx.coin(); toast(`+${n} monedas`); refresh(); };
+  const row = (title, sub, prize, ready, claimed, take, part) => {
+    const b = el('button', { className: 'btn main', disabled: !ready, onclick: take }, claimed ? 'Hecho' : el('span', { className: 'price' }, el('i'), String(prize)));
+    b.setAttribute('aria-label', claimed ? 'Ya recogido' : `Recoger ${prize} monedas`);
+    const e = el('div', { className: 'task' }, el('div', {}, el('strong', { textContent: title }), el('small', { textContent: sub })), b);
+    if (part !== undefined) { const i = el('i'); i.style.width = `${part * 100}%`; e.append(el('div', { className: 'track' }, i)); }
+    return e;
+  };
+  $('dailyList').replaceChildren(
+    row('Regalo diario', g.ready ? `Día ${g.streak} seguido. Tócalo para recogerlo.` : `Día ${g.streak} seguido. Vuelve mañana por más.`, g.prize, g.ready, !g.ready, () => pay(claimGift(save.daily))),
+    ...missions(d).map((m, i) => row(m.text, `${m.now} de ${m.goal}`, m.prize, m.done && !m.claimed, m.claimed, () => pay(claim(save.daily, i)), m.now / m.goal)),
+    el('p', { textContent: 'Las misiones cambian cada día. Recoge los premios antes de medianoche.' }));
+}
+
+function progress(kind, n) {
+  roll(save.daily);
+  if (track(save.daily, kind, n).length) toast('¡Misión cumplida! Recoge tu premio en Misiones');
 }
 
 function drawShop() {
@@ -110,7 +136,7 @@ function tip() {
 
 function modal(title, text, buttons, stars) {
   $('mTitle').textContent = title; $('mText').textContent = text;
-  $('mStars').hidden = !stars; if (stars) $('mStars').replaceChildren(starRow(stars, 'span'));
+  $('mStars').hidden = !stars; if (stars) $('mStars').replaceChildren(...[1, 2, 3].map((i) => el(i <= stars ? 'b' : 'span', { textContent: '★' })));
   $('mBtns').replaceChildren(...buttons.map(([label, cls, fn]) => el('button', { className: `btn ${cls}`, textContent: label, onclick: () => { $('modal').hidden = true; paused = false; sfx.tap(); fn(); } })));
   $('modal').hidden = false; paused = true;
 }
@@ -130,7 +156,7 @@ function chooseLevel(n) {
 
 function finishTurn(e) {
   save.coins += e.coins;
-  if (game.mode === 'endless') save.best = Math.max(save.best, game.turn);
+  if (game.mode === 'endless') { save.best = Math.max(save.best, game.turn); progress('wave', game.turn); }
   saveRun();
   if (game.phase === 'won') win(); else if (game.phase === 'over') lose();
   refresh();
@@ -138,12 +164,13 @@ function finishTurn(e) {
 }
 
 function win() {
-  const n = game.level, stars = starsFor(n, game.turn), old = save.stars[n - 1] || 0;
+  const g = game, n = game.level, stars = starsFor(n, game.turn), old = save.stars[n - 1] || 0;
   const prize = 5 + Math.max(0, stars - old) * 5;
-  save.stars[n - 1] = Math.max(old, stars); save.coins += prize; persist();
-  sfx.win();
-  modal('¡Nivel superado!', `Lo lograste en ${game.turn} ${game.turn === 1 ? 'tiro' : 'tiros'}.\nGanas ${prize} monedas.`, [
-    ['Siguiente nivel', 'main', () => start(Game.level(n + 1))], ['Repetir', 'flat', () => start(Game.level(n))], ['Menú', 'flat', () => show('menu')]], stars);
+  save.stars[n - 1] = Math.max(old, stars); save.coins += prize; progress('wins'); persist();
+  sfx.win(); view.party();
+  // Deja ver el confeti un momento antes del resultado.
+  setTimeout(() => { if (screen === 'game' && game === g) modal('¡Nivel superado!', `Lo lograste en ${game.turn} ${game.turn === 1 ? 'tiro' : 'tiros'}.\nGanas ${prize} monedas.`, [
+    ['Siguiente nivel', 'main', () => start(Game.level(n + 1))], ['Repetir', 'flat', () => start(Game.level(n))], ['Menú', 'flat', () => show('menu')]], stars); }, 700);
 }
 
 function lose() {
@@ -162,12 +189,12 @@ function events() {
     const list = game.events; game.events = [];
     for (const e of list) {
       if (e.type === 'hit') { view.hit(e.cell); sfx.hit(view.heat(e.cell, game.ref)); }
-      else if (e.type === 'break') { view.burst(e.cell, game.ref); view.bump(2); sfx.break(combo++); save.broken++; if (combo % 10 === 0) view.pop(e.cell, `¡${combo} seguidos!`); }
+      else if (e.type === 'break') { view.burst(e.cell, game.ref); view.bump(2); sfx.break(combo++); save.broken++; progress('broken'); progress('combo', combo); if (combo % 10 === 0) view.pop(e.cell, `¡${combo} seguidos!`); }
       else if (e.type === 'boom') { view.burst(e.cell, game.ref, 24); view.bump(12); sfx.boom(); }
       else if (e.type === 'laser') { view.beam(e.cell); sfx.laser(); }
       else if (e.type === 'zap') { view.beam({ t: 'h', r: e.row, c: 0 }); view.bump(8); sfx.boom(); }
-      else if (e.type === 'coin') { view.pop(e.cell, '+1', '#ffc53d'); sfx.coin(); }
-      else if (e.type === 'ball') { view.pop(e.cell, '+1 bola'); sfx.ball(); }
+      else if (e.type === 'coin') { progress('items'); view.pop(e.cell, '+1', '#ffc53d'); sfx.coin(); }
+      else if (e.type === 'ball') { progress('items'); view.pop(e.cell, '+1 bola'); sfx.ball(); }
       else if (e.type === 'shift') view.drop = e.rows;
       else if (e.type === 'turn') finishTurn(e);
     }
@@ -218,6 +245,7 @@ document.addEventListener('click', unlock);
 $('playLevel').onclick = () => { sfx.tap(); save.runs.level ? resume('level') : start(Game.level(nextLevel())); };
 $('playEndless').onclick = () => { sfx.tap(); save.runs.endless ? resume('endless') : start(Game.endless()); };
 $('toLevels').onclick = () => show('levels');
+$('toDaily').onclick = () => show('daily');
 $('toShop').onclick = () => show('shop');
 $('toSettings').onclick = () => show('settings');
 for (const b of document.querySelectorAll('.back')) b.onclick = () => show('menu');
@@ -241,7 +269,7 @@ $('loadCode').onclick = () => {
   modal('¿Recuperar este progreso?', `${d.stars.length} niveles, ${d.coins} monedas y récord en la ola ${d.best}.\nReemplazará lo que hay en este teléfono.`, [
     ['Recuperar', 'main', () => { save = d; setSound(save.sound); persist(); $('code').value = ''; show('menu'); toast('Progreso recuperado'); }], ['Cancelar', 'flat', () => {}]]);
 };
-document.addEventListener('visibilitychange', () => { if (document.hidden) { finger = null; aim = null; if (screen === 'game' && game?.phase === 'fly' && !paused) $('pause').onclick(); } });
+document.addEventListener('visibilitychange', () => { if (!document.hidden) refresh(); if (document.hidden) { finger = null; aim = null; if (screen === 'game' && game?.phase === 'fly' && !paused) $('pause').onclick(); } });
 
 // ---------- Instalación y modo sin conexión ----------
 const standalone = navigator.standalone || matchMedia('(display-mode: standalone)').matches;

@@ -1,4 +1,6 @@
 // Guardado: todo el progreso vive en el teléfono (localStorage).
+import { cleanDaily } from './daily.js';
+
 const KEY = 'brickblast.save.v1', BACKUP = 'brickblast.save.bak';
 export const SKINS = [
   { id: 'crema', name: 'Crema', color: '#fff4d6', price: 0 },
@@ -27,6 +29,7 @@ export function clean(d) {
     skins, skin: skins.includes(d.skin) ? d.skin : 'crema',
     sound: d.sound !== false, seenHelp: !!d.seenHelp,
     seen: ['x', 'laser'].filter((k) => Array.isArray(d.seen) && d.seen.includes(k)),
+    daily: cleanDaily(d.daily),
     runs: { endless: validRun(d.runs?.endless) ? d.runs.endless : null, level: validRun(d.runs?.level) ? d.runs.level : null },
   };
 }
@@ -51,7 +54,7 @@ const hash = (s) => { let h = 2166136261; for (let i = 0; i < s.length; i++) h =
 
 // El código lleva monedas, estrellas, récord y colores; no la partida a medias.
 export function exportCode(d) {
-  const body = btoa(JSON.stringify({ coins: d.coins, best: d.best, broken: d.broken, stars: d.stars, skins: d.skins, skin: d.skin, sound: d.sound, seenHelp: true, seen: d.seen }));
+  const body = btoa(JSON.stringify({ coins: d.coins, best: d.best, broken: d.broken, stars: d.stars, skins: d.skins, skin: d.skin, sound: d.sound, seenHelp: true, seen: d.seen, daily: d.daily }));
   return `BB1.${hash(body)}.${body}`;
 }
 

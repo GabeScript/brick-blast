@@ -1,9 +1,10 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
-import { readFileSync, existsSync } from 'node:fs';
+import { readFileSync, existsSync, readdirSync } from 'node:fs';
 import { Game, isSolid } from '../juego/js/engine.js';
 import { buildLevel } from '../juego/js/levels.js';
 import { clean, exportCode, importCode } from '../juego/js/save.js';
+import { cleanDaily, roll, missions, track, claim, claimGift, dayOf } from '../juego/js/daily.js';
 import { play, run } from './bot.mjs';
 
 const solo = (cells, extra = {}) => new Game({ mode: 'level', level: 1, turn: 1, balls: 1, launchX: 350, cells, queue: [], ref: 5, revived: false, dbl: false, ...extra });
@@ -35,6 +36,25 @@ test('el progreso del nivel va de 0 a 1', () => {
   const g = Game.level(9); assert.equal(g.progress(), 0); play(g, 1.2); const p = g.progress(); assert.ok(p > 0 && p < 1);
   g.cells = []; g.queue = []; assert.equal(g.progress(), 1);
 });
+test('misiones: distintas, se cobran una vez y cambian cada día', () => {
+  const d = cleanDaily(); const seen = new Set();
+  for (let i = 0; i < 60; i++) {
+    roll(d, dayOf(new Date(2027, 0, 1 + i))); const ms = missions(d);
+    assert.equal(new Set(ms.map((m) => m.kind)).size, 3); assert.ok(ms.every((m) => m.now === 0 && !m.claimed)); seen.add(ms.map((m) => m.text).join());
+    assert.equal(claim(d, 0), 0); assert.ok(track(d, ms[0].kind, ms[0].goal).length === 1); assert.equal(track(d, ms[0].kind, ms[0].goal).length, 0);
+    assert.equal(claim(d, 0), ms[0].prize); assert.equal(claim(d, 0), 0);
+  }
+  assert.ok(seen.size > 30);
+});
+test('regalo diario: racha, tope, y atrasar el reloj no da otro', () => {
+  const d = cleanDaily(); roll(d, '2026-12-31'); assert.equal(claimGift(d), 15); assert.equal(claimGift(d), 0);
+  roll(d, '2027-01-01'); assert.equal(claimGift(d), 20); roll(d, '2026-12-30'); assert.equal(claimGift(d), 0);
+  roll(d, '2027-01-05'); assert.equal(claimGift(d), 15); d.streak = 50; roll(d, '2027-01-06'); assert.equal(claimGift(d), 40);
+});
+test('un guardado de la versión anterior conserva todo', () => {
+  const d = clean({ coins: 90, best: 31, broken: 400, stars: [3, 1], skins: ['crema', 'menta'], skin: 'menta', runs: { endless: Game.endless().snapshot(), level: null } });
+  assert.equal(d.coins, 90); assert.deepEqual(d.stars, [3, 1]); assert.ok(d.runs.endless); assert.equal(d.daily.day, '');
+});
 test('200 niveles válidos y siempre iguales', () => { for (let n = 1; n <= 200; n++) { const l = buildLevel(n); assert.deepEqual(l, buildLevel(n)); assert.ok(l.rows.some((r) => r.some(isSolid))); } });
 test('código de respaldo: ida y vuelta, y rechaza códigos rotos', () => {
   const d = clean({ coins: 77, best: 12, stars: [3, 2], skins: ['menta'], skin: 'menta' }), c = exportCode(d);
@@ -45,4 +65,5 @@ test('un guardado dañado no rompe el juego', () => { const d = clean({ coins: '
 test('el modo sin conexión incluye todos los archivos', () => {
   const sw = readFileSync('juego/sw.js', 'utf8');
   for (const [, f] of sw.match(/FILES = \[(.*)\]/)[1].matchAll(/'([^']+)'/g)) assert.ok(existsSync(`juego/${f}`), f);
+  for (const f of readdirSync('juego/js')) assert.ok(sw.includes(`'js/${f}'`), `falta ${f} en sw.js`);
 });

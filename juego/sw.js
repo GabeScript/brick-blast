@@ -1,7 +1,7 @@
 // Permite jugar sin internet. VERSION se cambia sola en cada publicación.
 const VERSION = 'dev';
 const CACHE = `brickblast-${VERSION}`;
-const FILES = ['./', 'index.html', 'manifest.webmanifest', 'css/style.css', 'js/main.js', 'js/engine.js', 'js/levels.js', 'js/save.js', 'js/render.js', 'js/audio.js', 'iconos/icono-180.png', 'iconos/icono-192.png', 'iconos/icono-512.png'];
+const FILES = ['./', 'index.html', 'manifest.webmanifest', 'css/style.css', 'js/main.js', 'js/engine.js', 'js/levels.js', 'js/save.js', 'js/daily.js', 'js/render.js', 'js/audio.js', 'iconos/icono-180.png', 'iconos/icono-192.png', 'iconos/icono-512.png'];
 
 self.addEventListener('install', (e) => e.waitUntil(
   caches.open(CACHE).then((c) => c.addAll(FILES.map((f) => new Request(f, { cache: 'reload' })))).then(() => self.skipWaiting())));

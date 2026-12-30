@@ -59,6 +59,14 @@ export class Renderer {
     }
   }
 
+  party() {
+    const n = calm.matches ? 12 : 90;
+    for (let i = 0; i < n; i++) {
+      const side = i % 2;
+      this.bits.push({ x: side ? W : 0, y: H * 0.6, vx: (side ? -1 : 1) * (150 + Math.random() * 650), vy: -500 - Math.random() * 900, s: 10 + Math.random() * 14, a: Math.random() * TAU, w: (Math.random() - 0.5) * 16, life: 1.6 + Math.random() * 0.6, color: HEAT[i % HEAT.length] });
+    }
+  }
+
   pop(cell, text, color = '#fff4d6') { this.pops.push({ x: (cell.c + 0.5) * CELL, y: (cell.r + 0.5) * CELL, text, color, life: 0.8 }); }
   beam(cell) { if (this.beams.length < 24) this.beams.push({ t: cell.t, r: cell.r, c: cell.c, life: 0.18 }); }
   hit(cell) { this.pulse.set(cell, 1); }
