@@ -2,7 +2,7 @@ import test from 'node:test';
 import assert from 'node:assert/strict';
 import { readFileSync, existsSync, readdirSync } from 'node:fs';
 import { Game, isSolid } from '../juego/js/engine.js';
-import { buildLevel, endlessRow, waveKind } from '../juego/js/levels.js';
+import { buildLevel, endlessRow, waveKind, levelKind, starsFor } from '../juego/js/levels.js';
 import { clean, exportCode, importCode } from '../juego/js/save.js';
 import { cleanDaily, roll, missions, track, claim, claimGift, dayOf } from '../juego/js/daily.js';
 import { AimTracker } from '../juego/js/aim.js';
@@ -93,6 +93,27 @@ test('mejora: cinco niveles, luego se detiene, y da bolas en Infinito', () => {
   assert.equal(n, 5); assert.equal(s.coins, 100); assert.equal(importCode(exportCode(s)).up, 5); assert.equal(clean({ up: 99 }).up, 5);
   assert.equal(Game.endless(10).balls, 20); assert.equal(Game.endless().balls, 10);
 });
+test('jefe: no baja, invoca filas y al romperlo se gana', () => {
+  const g = Game.level(10), made = g.made; assert.equal(g.boss.r, 1); play(g, 1.2); assert.equal(g.boss.r, 1); assert.equal(g.made, made + 1);
+  for (let r = 1; r < 3; r++) for (let c = 2; c < 5; c++) assert.equal(g.grid[r * 7 + c], g.boss);
+  assert.ok(g.zap() === 0 && g.boss); g.boss.hp = 1; g.cells = [g.boss]; g.index(); assert.equal(g.canZap(), false); play(g, Math.PI / 2); assert.equal(g.phase, 'won');
+});
+test('la bomba y el láser vertical dañan al jefe una vez', () => {
+  const boss = { c: 2, r: 1, w: 3, h: 2, t: 'B', hp: 50, max: 50 };
+  const g = solo([{ ...boss }, b(3, 3, 1, 'x')]); play(g, Math.PI / 2); assert.equal(g.boss.hp, 49);
+  const h = solo([{ ...boss }, { c: 0, r: 5, t: 'v' }, { c: 3, r: 5, t: 'v' }]); h.touchItem({ x: 350, y: 550 }); assert.equal(h.boss.hp, 49); h.touchItem({ x: 50, y: 550 }); assert.equal(h.boss.hp, 49);
+});
+test('reto de tiros: no baja, se acaba y se puede ampliar una vez', () => {
+  const g = Game.level(5); const rows = () => g.cells.map((c) => c.r).join(); g.cells = [b(6, 1, 9999)]; g.index(); const before = rows();
+  while (g.phase === 'aim') play(g, 1.5); assert.equal(g.phase, 'over'); assert.equal(g.turn, g.limit + 1); assert.equal(rows(), before);
+  assert.ok(g.revive()); assert.equal(g.phase, 'aim'); while (g.phase === 'aim') play(g, 1.5); assert.equal(g.revive(), false); assert.equal(starsFor(g.starGoals, 7), 1);
+});
+test('los niveles especiales se guardan y una partida antigua conserva sus reglas', () => {
+  for (const n of [5, 10]) { const s = Game.level(n).snapshot(), r = clean({ runs: { level: JSON.parse(JSON.stringify(s)) } }).runs.level; assert.ok(r); const x = new Game(r), y = Game.level(n); play(x, 1); play(y, 1); assert.deepEqual(x.snapshot(), y.snapshot()); }
+  const old = Game.level(9).snapshot(); old.level = 10; delete old.goals; const g = new Game(old); assert.deepEqual(g.starGoals, [8, 9]); assert.equal(g.limit, undefined); play(g, 1);
+  assert.deepEqual([4, 5, 10, 15].map(levelKind), ['normal', 'tiros', 'jefe', 'tiros']);
+});
+test('los retos siempre tienen láseres y huecos', () => { for (let n = 5; n <= 500; n += 10) { const g = Game.level(n); assert.ok(g.cells.filter((c) => 'hv'.includes(c.t)).length >= 3); assert.ok(g.cells.filter(isSolid).length <= 23); assert.equal(new Set(g.cells.map((c) => c.r * 7 + c.c)).size, g.cells.length); } });
 test('200 niveles válidos y siempre iguales', () => { for (let n = 1; n <= 200; n++) { const l = buildLevel(n); assert.deepEqual(l, buildLevel(n)); assert.ok(l.rows.some((r) => r.some(isSolid))); } });
 test('código de respaldo: ida y vuelta, y rechaza códigos rotos', () => {
   const d = clean({ coins: 77, best: 12, stars: [3, 2], skins: ['menta'], skin: 'menta' }), c = exportCode(d);

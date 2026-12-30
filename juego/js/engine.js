@@ -1,5 +1,5 @@
 // Motor del juego: física y reglas. No toca el DOM, así se puede probar con Node.
-import { endlessRow, buildLevel } from './levels.js';
+import { endlessRow, buildLevel, buildBoss, buildShots, bossRow, goalsFor, levelKind, levelPar } from './levels.js';
 
 export const COLS = 7, ROWS = 10, CELL = 100;
 export const W = COLS * CELL, H = ROWS * CELL;
@@ -11,8 +11,10 @@ const DANGER_ROW = ROWS - 1;
 
 export const CHEST_COINS = 5;
 
-// Tipos de celda: b ladrillo, x bomba, k cofre, + bola extra, $ moneda, h/v láser
-export const isSolid = (c) => c.t === 'b' || c.t === 'x' || c.t === 'k';
+// Tipos de celda: b ladrillo, x bomba, k cofre, B jefe, + bola extra, $ moneda, h/v láser
+export const isSolid = (c) => c.t === 'b' || c.t === 'x' || c.t === 'k' || c.t === 'B';
+const totalOf = (cells) => cells.reduce((s, c) => s + (c.max || 0), 0);
+const BOSS_ROW = 3;
 
 export class Game {
   constructor(state) {
@@ -34,22 +36,43 @@ export class Game {
   }
 
   static level(n) {
+    const base = { mode: 'level', level: n, turn: 1, launchX: W / 2, cells: [], queue: [], goals: goalsFor(n), revived: false, dbl: false };
+    const kind = levelKind(n);
+    if (kind === 'tiros') {
+      const { balls, limit, cells, ref } = buildShots(n);
+      return new Game({ ...base, balls, limit, cells, ref, totalHp: totalOf(cells) });
+    }
+    if (kind === 'jefe') {
+      const { balls, boss, ref } = buildBoss(n);
+      const g = new Game({ ...base, balls, ref, cells: [boss], totalHp: boss.max, made: 0 });
+      for (let i = 0; i < 2; i++) g.shiftRows();
+      g.events = [];
+      return g;
+    }
     const def = buildLevel(n);
-    const g = new Game({ mode: 'level', level: n, turn: 1, balls: def.balls, launchX: W / 2, cells: [], queue: def.rows, totalHp: def.rows.flat().reduce((s, c) => s + (c.max || 0), 0), ref: def.ref, revived: false, dbl: false });
+    const g = new Game({ ...base, balls: def.balls, queue: def.rows, ref: def.ref, totalHp: totalOf(def.rows.flat()) });
     for (let i = 0; i < 5; i++) g.shiftRows();
     g.events = [];
     return g;
   }
 
+  // Una partida guardada antes de existir los niveles especiales sigue con sus reglas.
+  get starGoals() { const par = levelPar(this.level); return this.goals ?? [Math.ceil(par * 0.85), par]; }
+  get boss() { return this.cells.find((c) => c.t === 'B'); }
+
   // Solo se guarda entre tiros, cuando el tablero está quieto.
   snapshot() {
-    const { mode, level, turn, balls, launchX, ref, revived, dbl, totalHp } = this;
-    return JSON.parse(JSON.stringify({ mode, level, turn, balls, launchX, ref, revived, dbl, totalHp, cells: this.cells, queue: this.queue }));
+    const { mode, level, turn, balls, launchX, ref, revived, dbl, totalHp, goals, limit, made } = this;
+    return JSON.parse(JSON.stringify({ mode, level, turn, balls, launchX, ref, revived, dbl, totalHp, goals, limit, made, cells: this.cells, queue: this.queue }));
   }
 
   index() {
     this.grid = new Array(COLS * ROWS).fill(null);
-    for (const c of this.cells) this.grid[c.r * COLS + c.c] = c;
+    for (const c of this.cells) this.place(c, c);
+  }
+
+  place(cell, value) {
+    for (let r = 0; r < (cell.h || 1); r++) for (let c = 0; c < (cell.w || 1); c++) this.grid[(cell.r + r) * COLS + cell.c + c] = value;
   }
 
   bricksLeft() { return this.cells.some(isSolid); }
@@ -57,6 +80,7 @@ export class Game {
 
   // Parte del nivel ya destruida, de 0 a 1.
   progress() {
+    if (this.boss) return 1 - this.boss.hp / this.boss.max;
     this.totalHp ??= buildLevel(this.level).rows.flat().reduce((s, c) => s + (c.max || 0), 0);
     const left = [...this.cells, ...this.queue.flat()].reduce((s, c) => s + (c.hp || 0), 0);
     return Math.max(0, Math.min(1, 1 - left / this.totalHp));
@@ -169,7 +193,7 @@ export class Game {
     cell.used = true;
     this.events.push({ type: 'laser', cell });
     for (const o of [...this.cells]) {
-      if (isSolid(o) && o.hp > 0 && (cell.t === 'h' ? o.r === cell.r : o.c === cell.c)) this.damage(o, 1);
+      if (isSolid(o) && o.hp > 0 && (cell.t === 'h' ? cell.r >= o.r && cell.r < o.r + (o.h || 1) : cell.c >= o.c && cell.c < o.c + (o.w || 1))) this.damage(o, 1);
     }
   }
 
@@ -179,7 +203,7 @@ export class Game {
   }
 
   remove(cell) {
-    this.grid[cell.r * COLS + cell.c] = null;
+    this.place(cell, null);
     this.cells.splice(this.cells.indexOf(cell), 1);
   }
 
@@ -190,10 +214,15 @@ export class Game {
     this.remove(cell);
     this.events.push({ type: 'break', cell });
     if (cell.t === 'k') { this.coins += CHEST_COINS; this.events.push({ type: 'chest', cell }); }
+    if (cell.t === 'B') {
+      // Sin jefe, sus ladrillos se deshacen.
+      this.events.push({ type: 'bossdown', cell });
+      for (const o of this.cells.filter(isSolid)) { this.remove(o); this.events.push({ type: 'break', cell: o }); }
+    }
     if (cell.t !== 'x') return;
     this.events.push({ type: 'boom', cell });
     for (const o of [...this.cells]) {
-      if (isSolid(o) && Math.abs(o.r - cell.r) <= 1 && Math.abs(o.c - cell.c) <= 1) this.damage(o, cell.max);
+      if (isSolid(o) && o.r <= cell.r + 1 && o.r + (o.h || 1) >= cell.r && o.c <= cell.c + 1 && o.c + (o.w || 1) >= cell.c) this.damage(o, cell.max);
     }
   }
 
@@ -215,7 +244,10 @@ export class Game {
   // Cierra el turno: victoria, bajar filas o derrota.
   settle() {
     if (this.mode === 'level' && !this.bricksLeft() && !this.queuedBricks()) this.phase = 'won';
-    else {
+    else if (this.limit) {
+      this.turn++;
+      this.phase = this.turn > this.limit ? 'over' : 'aim';
+    } else {
       this.phase = 'aim';
       this.turn++;
       let n = 0;
@@ -229,7 +261,8 @@ export class Game {
   }
 
   shiftRows() {
-    for (const c of this.cells) c.r++;
+    const boss = this.boss;
+    for (const c of this.cells) if (c !== boss) c.r++;
     // Lo que no recogiste a tiempo se recoge solo al tocar el suelo.
     for (const c of this.cells.filter((c) => !isSolid(c) && c.r >= DANGER_ROW)) {
       if (c.t === '+' || c.t === '$') { this.gained ??= 0; this.coins ??= 0; this.collect(c); }
@@ -239,17 +272,19 @@ export class Game {
     if (this.mode === 'endless') {
       row = endlessRow(this.turn);
       this.ref = Math.max(4, this.turn * 2);
-    } else row = this.queue.shift() || [];
-    for (const c of row) this.cells.push({ ...c, r: 1 });
+    } else row = boss ? bossRow(this.level, this.made++) : this.queue.shift() || [];
+    for (const c of row) this.cells.push({ ...c, r: boss ? BOSS_ROW : 1 });
     this.index();
   }
 
   // ---------- Ayudas ----------
+  canZap() { return this.phase === 'aim' && this.cells.some((c) => isSolid(c) && c.t !== 'B'); }
+
   zap() {
-    if (this.phase !== 'aim' || !this.bricksLeft()) return 0;
+    if (!this.canZap()) return 0;
     let coins = 0;
-    const low = Math.max(...this.cells.filter(isSolid).map((c) => c.r));
-    for (const c of this.cells.filter((c) => isSolid(c) && c.r === low)) {
+    const low = Math.max(...this.cells.filter((c) => isSolid(c) && c.t !== 'B').map((c) => c.r));
+    for (const c of this.cells.filter((c) => isSolid(c) && c.t !== 'B' && c.r === low)) {
       this.remove(c);
       this.events.push({ type: 'break', cell: c });
       if (c.t === 'k') { coins += CHEST_COINS; this.events.push({ type: 'chest', cell: c }); }
@@ -261,6 +296,7 @@ export class Game {
 
   revive() {
     if (this.phase !== 'over' || this.revived) return false;
+    if (this.limit) { this.limit += 3; this.revived = true; this.phase = 'aim'; return true; }
     for (const c of this.cells.filter((c) => c.r >= 5)) {
       this.remove(c);
       if (isSolid(c)) this.events.push({ type: 'break', cell: c });

@@ -59,7 +59,7 @@ const PATTERNS = [
 export function buildLevel(n) {
   const rnd = rngFrom(n * 7919 + 13);
   const total = Math.min(6 + Math.floor(n / 3), 18);
-  const balls = Math.min(18 + n, 90);
+  const balls = ballsFor(n);
   const hard = n % 10 === 0 ? 1.1 : 1;
   const pattern = n === 1 ? PATTERNS[0] : PATTERNS[Math.floor(rnd() * PATTERNS.length)];
   // Los dibujos con más ladrillos les dan menos vida, para que la dificultad sea pareja.
@@ -92,7 +92,50 @@ export function buildLevel(n) {
 
 export function levelPar(n) { return Math.min(6 + Math.floor(n / 3), 18); }
 
-export function starsFor(n, turns) {
-  const par = levelPar(n);
-  return turns <= Math.ceil(par * 0.85) ? 3 : turns <= par ? 2 : 1;
+// ---------- Niveles especiales ----------
+export const levelKind = (n) => (n % 10 === 0 ? 'jefe' : n % 5 === 0 ? 'tiros' : 'normal');
+const ballsFor = (n) => Math.min(18 + n, 90);
+
+// Jefe: ocupa 3x2, no baja, e invoca una fila nueva después de cada tiro.
+export function buildBoss(n) {
+  const balls = ballsFor(n), hp = Math.round(balls * Math.min(15 + n * 0.12, 24));
+  return { balls, boss: { c: 2, r: 1, w: 3, h: 2, t: 'B', hp, max: hp }, ref: Math.ceil(balls * 0.7) };
 }
+
+export function bossRow(n, i) {
+  const rnd = rngFrom(n * 104729 + i * 7919), cols = [0, 1, 2, 3, 4, 5, 6];
+  for (let k = 6; k > 0; k--) { const j = Math.floor(rnd() * (k + 1)); [cols[k], cols[j]] = [cols[j], cols[k]]; }
+  const hp = () => Math.max(1, Math.round(ballsFor(n) * Math.min(0.35 + n * 0.005, 0.85) * (0.7 + rnd() * 0.6)));
+  const row = [brick(cols.pop(), hp(), rnd() < 0.2 ? 'x' : 'b'), brick(cols.pop(), hp()), brick(cols.pop(), hp())];
+  const p = rnd();
+  row.push({ c: cols.pop(), t: p < 0.5 ? '+' : p < 0.7 ? '$' : 'v' });
+  return row;
+}
+
+// Reto: el tablero no baja, pero los tiros están contados.
+export function buildShots(n) {
+  const rnd = rngFrom(n * 15485863 + 7), balls = ballsFor(n), limit = n < 30 ? 5 : 6;
+  const pattern = PATTERNS[Math.floor(rnd() * PATTERNS.length)], cells = [];
+  for (let r = 1; r <= 6; r++) for (let c = 0; c < COLS; c++) {
+    const d = Math.abs(c - 3), p = rnd();
+    if (pattern(r, d) && !(c === 3 && [0, 1, 2, 3].every((k) => pattern(r, k)))) cells.push({ ...brick(c, 1, p < 0.08 ? 'x' : 'b'), r });
+    else if (p < 0.3) cells.push({ c, r, t: p < 0.12 ? '$' : p < 0.21 ? 'h' : 'v' });
+  }
+  // Tableros abiertos y con láseres: cambia ladrillos por láseres o huecos hasta que lo estén.
+  const solid = () => cells.filter((c) => c.max), lasers = () => cells.filter((c) => c.t === 'h' || c.t === 'v').length;
+  while (solid().length > 23 || lasers() < 3) {
+    const pick = solid(), i = cells.indexOf(pick[Math.floor(rnd() * pick.length)]), { c, r } = cells[i];
+    if (lasers() < 4) cells[i] = { c, r, t: rnd() < 0.5 ? 'h' : 'v' }; else cells.splice(i, 1);
+  }
+  // Reparte una vida total fija, sea cual sea el dibujo.
+  const bricks = solid(), each = balls * Math.min(14 + n * 0.08, 20) / bricks.length;
+  for (const c of bricks) c.hp = c.max = Math.max(1, Math.round(each * (0.7 + rnd() * 0.6)));
+  return { balls, limit, cells, ref: Math.ceil(each * 1.3) };
+}
+
+// Tiros máximos para 3 y 2 estrellas.
+export function goalsFor(n) {
+  const kind = levelKind(n), par = levelPar(n);
+  return kind === 'tiros' ? [3, 4] : kind === 'jefe' ? [8, 12] : [Math.ceil(par * 0.85), par];
+}
+export const starsFor = (goals, turns) => (turns <= goals[0] ? 3 : turns <= goals[1] ? 2 : 1);

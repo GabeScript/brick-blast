@@ -8,7 +8,7 @@ const int = (v, d = 0) => (Number.isFinite(v) && v >= 0 ? Math.floor(v) : d);
 function validRun(r) {
   return !!r && ['endless', 'level'].includes(r.mode) && Number.isInteger(r.turn) && r.balls > 0 && Number.isFinite(r.launchX) &&
     Array.isArray(r.queue) && Array.isArray(r.cells) &&
-    r.cells.every((c) => c && 'bxk+$hv'.includes(c.t) && c.r >= 0 && c.r < 10 && c.c >= 0 && c.c < 7);
+    r.cells.every((c) => c && 'bxkB+$hv'.includes(c.t) && (c.t !== 'B' || (c.w === 3 && c.h === 2 && c.r === 1 && c.c === 2)) && c.r >= 0 && c.r < 10 && c.c >= 0 && c.c < 7);
 }
 
 export function clean(d) {
@@ -25,7 +25,7 @@ export function clean(d) {
     ...shop, up: Math.min(UPGRADE_PRICES.length, int(d.up)),
     sound: d.sound !== false, seenHelp: !!d.seenHelp,
     fast: !!d.fast,
-    seen: ['x', 'laser', 'k'].filter((k) => Array.isArray(d.seen) && d.seen.includes(k)),
+    seen: ['x', 'laser', 'k', 'B', 'tiros'].filter((k) => Array.isArray(d.seen) && d.seen.includes(k)),
     daily: cleanDaily(d.daily),
     runs: { endless: validRun(d.runs?.endless) ? d.runs.endless : null, level: validRun(d.runs?.level) ? d.runs.level : null },
   };

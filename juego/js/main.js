@@ -1,5 +1,5 @@
-import { Game, CHEST_COINS, W, LAUNCH_Y, MIN_ANGLE, isSolid } from './engine.js';
-import { starsFor, levelPar, waveKind } from './levels.js';
+import { Game, CHEST_COINS, W, LAUNCH_Y, MIN_ANGLE } from './engine.js';
+import { starsFor, levelKind, waveKind } from './levels.js';
 import { load, store, exportCode, importCode } from './save.js';
 import { SKINS, THEMES, SHELVES, UPGRADE_PRICES, UPGRADE_BALLS, take, upgrade } from './shop.js';
 import { roll, missions, track, claim, gift, claimGift, pending } from './daily.js';
@@ -58,10 +58,11 @@ function drawLevels() {
   const next = nextLevel(), total = Math.ceil((next + 20) / 20) * 20;
   $('starTotal').textContent = `${save.stars.reduce((a, b) => a + b, 0)} ★`;
   $('levelGrid').replaceChildren(...Array.from({ length: total }, (_, i) => {
-    const n = i + 1, b = el('button', { disabled: n > next, className: n === next ? 'next' : '', onclick: () => chooseLevel(n) }, String(n), starRow(save.stars[i] || 0));
-    b.setAttribute('aria-label', `Nivel ${n}${n > next ? ', bloqueado' : ''}`);
+    const n = i + 1, b = el('button', { disabled: n > next, className: `${n === next ? 'next ' : ''}${levelKind(n)}`, onclick: () => chooseLevel(n) }, String(n), starRow(save.stars[i] || 0));
+    b.setAttribute('aria-label', `Nivel ${n}${{ jefe: ', jefe', tiros: ', reto de tiros', normal: '' }[levelKind(n)]}${n > next ? ', bloqueado' : ''}`);
     return b;
   }));
+  $('levelGrid').prepend(el('p', { className: 'legend' }, el('span', {}, el('i'), 'Jefe'), el('span', {}, el('i', { className: 't' }), 'Reto de tiros')));
   $('levelGrid').querySelector('.next')?.scrollIntoView({ block: 'center' });
 }
 
@@ -146,12 +147,13 @@ function applyTheme() {
 function drawHud() {
   if (!game) return;
   const end = game.mode === 'endless';
-  $('hudTitle').textContent = end ? `Ola ${game.turn}` : `Nivel ${game.level}`;
-  $('hudSub').textContent = end ? `Récord ${Math.max(save.best, game.turn)}` : `Tiro ${game.turn} · 3★ hasta el ${Math.ceil(levelPar(game.level) * 0.85)}`;
+  $('hudTitle').textContent = end ? `Ola ${game.turn}` : game.boss ? `Nivel ${game.level} · Jefe` : `Nivel ${game.level}`;
+  const left = game.limit - game.turn + 1;
+  $('hudSub').textContent = end ? `Récord ${Math.max(save.best, game.turn)}` : game.limit ? (left > 1 ? `Quedan ${left} tiros` : left === 1 ? '¡Último tiro!' : 'Sin tiros') + (game.turn <= game.starGoals[0] ? ` · 3★ hasta el ${game.starGoals[0]}` : '') : `Tiro ${game.turn} · 3★ hasta el ${game.starGoals[0]}`;
   const fly = game.phase === 'fly';
   $('aimTools').hidden = fly; $('flyTools').hidden = !fly;
   $('dbl').disabled = game.dbl || save.coins < PRICE.dbl; $('dbl').classList.toggle('on', game.dbl);
-  $('zap').disabled = save.coins < PRICE.zap;
+  $('zap').disabled = save.coins < PRICE.zap || !game.canZap();
   $('fast').classList.toggle('on', game.speed > 1);
   $('bar').hidden = end; drawBar();
   $('help').hidden = save.seenHelp || fly;
@@ -166,13 +168,15 @@ function drawBar() {
 
 // Explica cada objeto especial la primera vez que aparece.
 const TIPS = [
+  ['B', (c) => c.t === 'B', '¡Un jefe!', 'No baja, pero invoca una fila nueva después de cada tiro. Rómpelo antes de que sus ladrillos lleguen abajo y ganas el nivel.'],
+  ['tiros', (c, g) => g.limit > 0, 'Reto de tiros', 'Aquí los ladrillos no bajan, pero tienes los tiros contados. Rómpelos todos antes de quedarte sin tiros.'],
   ['x', (c) => c.t === 'x', 'Ladrillo bomba', 'Rómpelo y dañará a todos los ladrillos que lo rodean.'],
   ['k', (c) => c.t === 'k', 'Cofre', 'Aguanta mucho más que los otros ladrillos, pero al romperlo ganas 5 monedas.'],
   ['laser', (c) => c.t === 'h' || c.t === 'v', 'Láser', 'Pasa las bolas por el círculo azul: cada una golpea toda la fila o columna que marcan las flechas.'],
 ];
 function tip() {
   if (game?.phase !== 'aim' || paused) return;
-  const t = TIPS.find(([k, is]) => !save.seen.includes(k) && game.cells.some(is));
+  const t = TIPS.find(([k, is]) => !save.seen.includes(k) && game.cells.some((c) => is(c, game)));
   if (!t) return;
   save.seen.push(t[0]); persist();
   modal(t[2], t[3], [['Entendido', 'main', tip]]);
@@ -219,8 +223,8 @@ function finishTurn(e) {
 }
 
 function win() {
-  const g = game, n = game.level, stars = starsFor(n, game.turn), old = save.stars[n - 1] || 0;
-  const prize = 5 + Math.max(0, stars - old) * 5;
+  const g = game, n = game.level, stars = starsFor(game.starGoals, game.turn), old = save.stars[n - 1] || 0;
+  const prize = 5 + Math.max(0, stars - old) * 5 + (!old && levelKind(n) === 'jefe' ? 20 : 0);
   save.stars[n - 1] = Math.max(old, stars); save.coins += prize; progress('wins'); persist();
   sfx.win(); view.party();
   // Deja ver el confeti un momento antes del resultado.
@@ -233,10 +237,10 @@ function lose() {
   if (record) { sfx.win(); view.party(); } else sfx.lose();
   const again = () => start(game.mode === 'endless' ? newEndless() : Game.level(game.level));
   const b = [['Intentar de nuevo', 'alt', again], ['Menú', 'flat', () => show('menu')]];
-  if (!game.revived && save.coins >= PRICE.revive) b.unshift([`Seguir por ${PRICE.revive} monedas`, 'main', () => {
+  if (!game.revived && save.coins >= PRICE.revive) b.unshift([`${game.limit ? '3 tiros más' : 'Seguir'} por ${PRICE.revive} monedas`, 'main', () => {
     save.coins -= PRICE.revive; game.revive(); view.drop = 0; events(); saveRun(); refresh();
   }]);
-  modal(record ? '¡Nuevo récord!' : 'Llegaron abajo', game.mode === 'endless' ? (record ? `Aguantaste hasta la ola ${game.turn}.${bestBefore ? `\nAntes tu récord era la ola ${bestBefore}.` : ''}` : `Aguantaste hasta la ola ${game.turn}.\nTu récord es la ola ${save.best}.`) : `El nivel ${game.level} se resiste. Prueba a meter las bolas por un hueco para que reboten arriba.`, b);
+  modal(record ? '¡Nuevo récord!' : game.limit ? 'Sin tiros' : 'Llegaron abajo', game.mode === 'endless' ? (record ? `Aguantaste hasta la ola ${game.turn}.${bestBefore ? `\nAntes tu récord era la ola ${bestBefore}.` : ''}` : `Aguantaste hasta la ola ${game.turn}.\nTu récord es la ola ${save.best}.`) : game.limit ? `Destruiste el ${Math.round(game.progress() * 100)} % del nivel. Busca tiros que pasen por los láseres o rompan bombas.` : game.boss ? `Al jefe le quedaban ${game.boss.hp} puntos. Cuela las bolas por los lados para que reboten encima de él.` : `El nivel ${game.level} se resiste. Prueba a meter las bolas por un hueco para que reboten arriba.`, b);
 }
 
 function events() {
@@ -249,6 +253,7 @@ function events() {
       else if (e.type === 'boom') { view.burst(e.cell, game.ref, 24); view.bump(12); sfx.boom(); }
       else if (e.type === 'laser') { view.beam(e.cell); sfx.laser(); }
       else if (e.type === 'zap') { view.beam({ t: 'h', r: e.row, c: 0 }); view.bump(8); sfx.boom(); }
+      else if (e.type === 'bossdown') { view.burst(e.cell, game.ref, 70); view.bump(14); sfx.boom(); }
       else if (e.type === 'chest') { view.pop(e.cell, `+${CHEST_COINS} monedas`, '#ffc53d'); view.burst(e.cell, game.ref, 24); view.bump(8); sfx.coin(); }
       else if (e.type === 'coin') { progress('items'); view.pop(e.cell, '+1', '#ffc53d'); sfx.coin(); }
       else if (e.type === 'ball') { progress('items'); view.pop(e.cell, '+1 bola'); sfx.ball(); }
@@ -316,7 +321,7 @@ $('pause').onclick = () => modal('Pausa', 'Tu partida se guarda sola después de
   ['Empezar de nuevo', 'flat', () => start(game.mode === 'endless' ? newEndless() : Game.level(game.level))],
   ['Menú', 'flat', () => show('menu')]]);
 $('dbl').onclick = () => { if (game.phase !== 'aim' || game.dbl || save.coins < PRICE.dbl) return; save.coins -= PRICE.dbl; game.dbl = true; sfx.ball(); saveRun(); refresh(); };
-$('zap').onclick = () => { if (game.phase !== 'aim' || save.coins < PRICE.zap || !game.cells.some(isSolid)) return; save.coins -= PRICE.zap; combo = 0; save.coins += game.zap(); events(); if (game.phase === 'aim') saveRun(); refresh(); };
+$('zap').onclick = () => { if (game.phase !== 'aim' || save.coins < PRICE.zap || !game.canZap()) return; save.coins -= PRICE.zap; combo = 0; save.coins += game.zap(); events(); if (game.phase === 'aim') saveRun(); refresh(); };
 $('fast').onclick = () => { save.fast = !save.fast; game.speed = save.fast ? 4 : 1; persist(); drawHud(); };
 $('recall').onclick = () => game.recall();
 $('sound').onclick = () => { save.sound = !save.sound; setSound(save.sound); unlock(); persist(); refresh(); };

@@ -16,7 +16,7 @@ export class Renderer {
     this.reset();
   }
 
-  reset() { this.bits = []; this.pops = []; this.beams = []; this.shake = 0; this.drop = 0; this.pulse = new Map(); this.t = 0; this.banner = null; }
+  reset() { this.bits = []; this.pops = []; this.beams = []; this.shake = 0; this.drop = 0; this.pulse = new Map(); this.t = 0; this.banner = null; this.look = [0, 1]; }
 
   resize(boxW, boxH) {
     const s = Math.max(0.1, Math.min(boxW / W, boxH / H)), dpr = Math.min(devicePixelRatio || 1, 3);
@@ -56,7 +56,7 @@ export class Renderer {
   }
 
   burst(cell, ref, n = 10) {
-    const x = (cell.c + 0.5) * CELL, y = (cell.r + 0.5) * CELL, color = this.color(Math.min(1, cell.max / ref));
+    const x = (cell.c + (cell.w || 1) / 2) * CELL, y = (cell.r + (cell.h || 1) / 2) * CELL, color = this.color(Math.min(1, cell.max / ref));
     if (calm.matches) n = 3;
     for (let i = 0; i < n && this.bits.length < 260; i++) {
       const a = Math.random() * TAU, v = 120 + Math.random() * 420;
@@ -74,7 +74,7 @@ export class Renderer {
     }
   }
 
-  pop(cell, text, color = '#fff4d6') { this.pops.push({ x: (cell.c + 0.5) * CELL, y: (cell.r + 0.5) * CELL, text, color, life: 0.8 }); }
+  pop(cell, text, color = '#fff4d6') { this.pops.push({ x: (cell.c + (cell.w || 1) / 2) * CELL, y: (cell.r + (cell.h || 1) / 2) * CELL, text, color, life: 0.8 }); }
   beam(cell) { if (this.beams.length < 24) this.beams.push({ t: cell.t, r: cell.r, c: cell.c, life: 0.18 }); }
   hit(cell) { this.pulse.set(cell, 1); }
   bump(n) { if (!calm.matches) this.shake = Math.min(14, this.shake + n); }
@@ -119,13 +119,19 @@ export class Renderer {
     x.fillStyle = low >= ROWS - 2 ? '#ff6b57' : 'rgba(255,244,214,.25)';
     for (let i = 0; i < W; i += 28) x.fillRect(i + 6, (ROWS - 1) * CELL, 14, 3);
 
+    if (game.boss) {
+      const f = game.flying[0], dx = (f ? f.x : game.launchX) - 350, dy = (f ? f.y : LAUNCH_Y) - 174, d = Math.hypot(dx, dy) || 1;
+      this.look = [this.look[0] + (dx / d - this.look[0]) * 0.15, this.look[1] + (dy / d - this.look[1]) * 0.15];
+    }
     x.save(); x.beginPath(); x.rect(-20, 0, W + 40, H); x.clip();
     x.textAlign = 'center'; x.textBaseline = 'middle';
     for (const c of game.cells) {
+      if (c.t === 'B') continue;
       const px = c.c * CELL, py = (c.r - this.drop) * CELL;
       if (isSolid(c)) this.brick(c, px, py, game.ref, dt); else this.item(c, px + 50, py + 50);
     }
     x.restore();
+    if (game.boss) this.boss(game.boss, game.level, dt);
 
     for (const b of this.beams) {
       x.globalAlpha = Math.max(0, b.life / 0.18); x.fillStyle = '#fff4d6';
@@ -192,6 +198,29 @@ export class Renderer {
     x.font = `800 ${len > 3 ? 28 : len > 2 ? 36 : 42}px ${FONT}`;
     x.fillStyle = c.t === 'b' ? INK : '#fff4d6';
     x.fillText(c.hp, 0, 1);
+    x.restore();
+  }
+
+  boss(b, level, dt) {
+    const x = this.cx, p = this.pulse.get(b) || 0, k = b.hp / b.max;
+    const color = HEAT[(4 + level / 10) % HEAT.length], dark = mix(color, '#0b1a26', 0.45);
+    x.save(); x.translate((b.c + 1.5) * CELL, (b.r + 1) * CELL + 3 * Math.sin(this.t * 2.5) * (calm.matches ? 0 : 1)); x.scale(1 - 0.03 * p, 1 - 0.03 * p);
+    x.fillStyle = dark; x.beginPath(); x.roundRect(-146, -94, 292, 188, 34); x.fill();
+    x.fillStyle = color; x.beginPath(); x.roundRect(-146, -94, 292, 172, 34); x.fill();
+    x.fillStyle = mix(color, '#ffffff', 0.35); x.beginPath(); x.roundRect(-116, -84, 232, 8, 4); x.fill();
+    // Ojos: siguen a la primera bola y se enfadan al perder vida.
+    for (const s of [-1, 1]) {
+      x.fillStyle = '#fff4d6'; x.beginPath(); x.arc(s * 66, -26, 30, 0, TAU); x.fill();
+      x.fillStyle = INK; x.beginPath(); x.arc(s * 66 + this.look[0] * 11, -26 + this.look[1] * 11, 13, 0, TAU); x.fill();
+      x.strokeStyle = INK; x.lineWidth = 11; x.lineCap = 'round'; const a = 8 + 14 * (1 - k);
+      x.beginPath(); x.moveTo(s * 100, -62 - a / 2); x.lineTo(s * 34, -56 + a / 2); x.stroke();
+    }
+    x.fillStyle = INK; x.beginPath(); x.roundRect(-112, 20, 224, 46, 16); x.fill();
+    x.fillStyle = dark; x.beginPath(); x.roundRect(-106, 26, 212, 34, 11); x.fill();
+    x.fillStyle = color; x.beginPath(); x.roundRect(-106, 26, Math.max(12, 212 * k), 34, 11); x.fill();
+    x.fillStyle = '#fff4d6'; x.strokeStyle = INK; x.lineWidth = 7; x.lineJoin = 'round'; x.textAlign = 'center'; x.textBaseline = 'middle'; x.font = `900 34px ${FONT}`;
+    x.strokeText(b.hp, 0, 44); x.fillText(b.hp, 0, 44);
+    if (p) { x.globalAlpha = p * 0.2; x.fillStyle = '#fff'; x.beginPath(); x.roundRect(-146, -94, 292, 188, 34); x.fill(); this.pulse.set(b, Math.max(0, p - dt * 9)); }
     x.restore();
   }
 
