@@ -1,5 +1,5 @@
 // Motor del juego: física y reglas. No toca el DOM, así se puede probar con Node.
-import { endlessRow, buildLevel, buildBoss, buildShots, bossRow, goalsFor, levelKind, levelPar } from './levels.js';
+import { endlessRow, buildLevel, buildBoss, buildShots, bossRow, bossAttack, goalsFor, levelKind, levelPar } from './levels.js';
 
 export const COLS = 7, ROWS = 10, CELL = 100;
 export const W = COLS * CELL, H = ROWS * CELL;
@@ -14,7 +14,7 @@ export const CHEST_COINS = 5;
 // Tipos de celda: b ladrillo, x bomba, k cofre, B jefe, + bola extra, $ moneda, h/v láser
 export const isSolid = (c) => c.t === 'b' || c.t === 'x' || c.t === 'k' || c.t === 'B';
 const totalOf = (cells) => cells.reduce((s, c) => s + (c.max || 0), 0);
-const BOSS_ROW = 3;
+const BOSS_ROW = 3, ATTACK_STOP = 0.13, HEAL = 0.12, SHIELD = 1.2;
 
 export class Game {
   constructor(state) {
@@ -58,6 +58,9 @@ export class Game {
 
   // Una partida guardada antes de existir los niveles especiales sigue con sus reglas.
   get starGoals() { const par = levelPar(this.level); return this.goals ?? [Math.ceil(par * 0.85), par]; }
+  // Ataque anunciado y la vida que hay que quitarle en este tiro para evitarlo.
+  get attack() { return this.boss ? bossAttack(this.level, this.turn) : null; }
+  get attackNeed() { return Math.ceil(this.boss.max * ATTACK_STOP); }
   get boss() { return this.cells.find((c) => c.t === 'B'); }
 
   // Solo se guarda entre tiros, cuando el tablero está quieto.
@@ -145,7 +148,7 @@ export class Game {
     this.gap = Math.min(FIRE_GAP, FIRE_MAX / this.toFire);
     this.fireT = 0; this.time = 0; this.speed = 1; this.acc = 0;
     this.flying = []; this.nextX = null;
-    this.gained = 0; this.coins = 0;
+    this.gained = 0; this.coins = 0; this.bossHit = 0;
     this.phase = 'fly';
     return true;
   }
@@ -209,6 +212,12 @@ export class Game {
 
   damage(cell, n) {
     if (cell.hp <= 0) return;
+    if (cell.t === 'B') {
+      const before = this.bossHit || 0;
+      this.bossHit = before + n;
+      if (this.attack && before < this.attackNeed && this.bossHit >= this.attackNeed) this.events.push({ type: 'stopped', cell });
+      if (cell.shield > 0) { cell.shield = Math.max(0, cell.shield - n); this.events.push({ type: 'shield', cell }); return; }
+    }
     cell.hp -= n;
     if (cell.hp > 0) { this.events.push({ type: 'hit', cell }); return; }
     this.remove(cell);
@@ -248,10 +257,18 @@ export class Game {
       this.turn++;
       this.phase = this.turn > this.limit ? 'over' : 'aim';
     } else {
+      const attack = this.attack && (this.bossHit || 0) < this.attackNeed ? this.attack : null;
       this.phase = 'aim';
       this.turn++;
       let n = 0;
       do { this.shiftRows(); n++; } while (!this.bricksLeft() && n < 4 && (this.mode === 'endless' || this.queuedBricks()));
+      if (attack) {
+        const boss = this.boss;
+        if (attack === 'avalancha') { this.shiftRows(); n++; }
+        else if (attack === 'cura') boss.hp = Math.min(boss.max, boss.hp + Math.round(boss.max * HEAL));
+        else boss.shield = Math.round(this.balls * SHIELD);
+        this.events.push({ type: 'attack', kind: attack, cell: boss });
+      }
       this.events.push({ type: 'shift', rows: n });
       if (this.cells.some((c) => isSolid(c) && c.r >= DANGER_ROW)) this.phase = 'over';
     }

@@ -169,6 +169,7 @@ function drawBar() {
 // Explica cada objeto especial la primera vez que aparece.
 const TIPS = [
   ['B', (c) => c.t === 'B', '¡Un jefe!', 'No baja, pero invoca una fila nueva después de cada tiro. Rómpelo antes de que sus ladrillos lleguen abajo y ganas el nivel.'],
+  ['ataque', (c, g) => !!g.attack, '¡Va a atacar!', 'El aviso sobre el jefe dice qué prepara y cuántos golpes darle en este tiro para evitarlo. Si no llegas, atacará.'],
   ['tiros', (c, g) => g.limit > 0, 'Reto de tiros', 'Aquí los ladrillos no bajan, pero tienes los tiros contados. Rómpelos todos antes de quedarte sin tiros.'],
   ['x', (c) => c.t === 'x', 'Ladrillo bomba', 'Rómpelo y dañará a todos los ladrillos que lo rodean.'],
   ['k', (c) => c.t === 'k', 'Cofre', 'Aguanta mucho más que los otros ladrillos, pero al romperlo ganas 5 monedas.'],
@@ -195,6 +196,11 @@ const WAVES = {
   monedas: ['¡Lluvia de monedas!', 'Recoge todas las que puedas'],
   bombas: ['¡Bombas!', 'Explótalas para limpiar el tablero'],
   laser: ['¡Láseres!', 'Pasa las bolas por los círculos azules'],
+};
+const ATTACK_TEXT = {
+  avalancha: ['¡Avalancha!', 'Todo bajó una fila más'],
+  escudo: ['¡Escudo!', 'Rómpelo para volver a dañar al jefe'],
+  cura: ['¡Curación!', 'El jefe recuperó vida'],
 };
 let bestBefore = 0;
 function start(g) { game = g; bestBefore = save.best; aim = null; paused = false; view.reset(); saveRun(); show('game'); view.drop = 1; tip(); }
@@ -253,6 +259,9 @@ function events() {
       else if (e.type === 'boom') { view.burst(e.cell, game.ref, 24); view.bump(12); sfx.boom(); }
       else if (e.type === 'laser') { view.beam(e.cell); sfx.laser(); }
       else if (e.type === 'zap') { view.beam({ t: 'h', r: e.row, c: 0 }); view.bump(8); sfx.boom(); }
+      else if (e.type === 'shield') { view.hit(e.cell); sfx.laser(); }
+      else if (e.type === 'stopped') { view.pop(e.cell, '¡Evitado!', '#48d1b5'); view.bump(6); sfx.coin(); }
+      else if (e.type === 'attack') { view.announce(...ATTACK_TEXT[e.kind]); view.bump(10); sfx.boom(); }
       else if (e.type === 'bossdown') { view.burst(e.cell, game.ref, 70); view.bump(14); sfx.boom(); }
       else if (e.type === 'chest') { view.pop(e.cell, `+${CHEST_COINS} monedas`, '#ffc53d'); view.burst(e.cell, game.ref, 24); view.bump(8); sfx.coin(); }
       else if (e.type === 'coin') { progress('items'); view.pop(e.cell, '+1', '#ffc53d'); sfx.coin(); }

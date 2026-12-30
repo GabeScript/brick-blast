@@ -131,7 +131,7 @@ export class Renderer {
       if (isSolid(c)) this.brick(c, px, py, game.ref, dt); else this.item(c, px + 50, py + 50);
     }
     x.restore();
-    if (game.boss) this.boss(game.boss, game.level, dt);
+    if (game.boss) { this.boss(game.boss, game.level, dt); if (game.attack) this.warning(game); }
 
     for (const b of this.beams) {
       x.globalAlpha = Math.max(0, b.life / 0.18); x.fillStyle = '#fff4d6';
@@ -201,6 +201,19 @@ export class Renderer {
     x.restore();
   }
 
+  // Aviso del ataque, en la fila libre que hay sobre el jefe.
+  warning(game) {
+    const x = this.cx, need = game.attackNeed, hit = game.phase === 'fly' ? game.bossHit : 0, ok = hit >= need;
+    const name = { avalancha: 'Prepara: avalancha', escudo: 'Prepara: escudo', cura: 'Prepara: curación' }[game.attack];
+    x.fillStyle = 'rgba(11,26,38,.85)'; x.beginPath(); x.roundRect(120, 8, 460, 82, 20); x.fill();
+    x.save(); x.beginPath(); x.roundRect(120, 8, 460, 82, 20); x.clip();
+    x.fillStyle = ok ? 'rgba(72,209,181,.45)' : 'rgba(255,107,87,.4)'; x.fillRect(120, 8, 460 * Math.min(1, hit / need), 82); x.restore();
+    x.lineWidth = 4; x.strokeStyle = ok ? '#48d1b5' : '#ff6b57'; x.beginPath(); x.roundRect(120, 8, 460, 82, 20); x.stroke();
+    x.textAlign = 'center'; x.textBaseline = 'middle';
+    x.fillStyle = ok ? '#48d1b5' : '#ffd43b'; x.font = `900 32px ${FONT}`; x.fillText(ok ? '¡Ataque evitado!' : name, 350, 34);
+    x.fillStyle = '#fff4d6'; x.font = `700 25px ${FONT}`; x.fillText(ok ? 'Sigue golpeando' : hit ? `Faltan ${need - hit} golpes` : `Dale ${need} golpes para evitarlo`, 350, 68);
+  }
+
   boss(b, level, dt) {
     const x = this.cx, p = this.pulse.get(b) || 0, k = b.hp / b.max;
     const color = HEAT[(4 + level / 10) % HEAT.length], dark = mix(color, '#0b1a26', 0.45);
@@ -220,6 +233,12 @@ export class Renderer {
     x.fillStyle = color; x.beginPath(); x.roundRect(-106, 26, Math.max(12, 212 * k), 34, 11); x.fill();
     x.fillStyle = '#fff4d6'; x.strokeStyle = INK; x.lineWidth = 7; x.lineJoin = 'round'; x.textAlign = 'center'; x.textBaseline = 'middle'; x.font = `900 34px ${FONT}`;
     x.strokeText(b.hp, 0, 44); x.fillText(b.hp, 0, 44);
+    if (b.shield > 0) {
+      x.strokeStyle = '#6cc8ff'; x.lineWidth = 8 + 2 * Math.sin(this.t * 6); x.beginPath(); x.roundRect(-150, -98, 300, 194, 38); x.stroke();
+      x.fillStyle = 'rgba(108,200,255,.16)'; x.fill();
+      x.fillStyle = '#6cc8ff'; x.beginPath(); x.roundRect(-52, -104, 104, 40, 20); x.fill();
+      x.fillStyle = INK; x.font = `900 28px ${FONT}`; x.fillText(b.shield, 0, -83);
+    }
     if (p) { x.globalAlpha = p * 0.2; x.fillStyle = '#fff'; x.beginPath(); x.roundRect(-146, -94, 292, 188, 34); x.fill(); this.pulse.set(b, Math.max(0, p - dt * 9)); }
     x.restore();
   }

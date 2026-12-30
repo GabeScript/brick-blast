@@ -2,7 +2,7 @@ import test from 'node:test';
 import assert from 'node:assert/strict';
 import { readFileSync, existsSync, readdirSync } from 'node:fs';
 import { Game, isSolid } from '../juego/js/engine.js';
-import { buildLevel, endlessRow, waveKind, levelKind, starsFor } from '../juego/js/levels.js';
+import { bossAttack, buildLevel, endlessRow, waveKind, levelKind, starsFor } from '../juego/js/levels.js';
 import { clean, exportCode, importCode } from '../juego/js/save.js';
 import { cleanDaily, roll, missions, track, claim, claimGift, dayOf } from '../juego/js/daily.js';
 import { AimTracker } from '../juego/js/aim.js';
@@ -112,6 +112,16 @@ test('los niveles especiales se guardan y una partida antigua conserva sus regla
   for (const n of [5, 10]) { const s = Game.level(n).snapshot(), r = clean({ runs: { level: JSON.parse(JSON.stringify(s)) } }).runs.level; assert.ok(r); const x = new Game(r), y = Game.level(n); play(x, 1); play(y, 1); assert.deepEqual(x.snapshot(), y.snapshot()); }
   const old = Game.level(9).snapshot(); old.level = 10; delete old.goals; const g = new Game(old); assert.deepEqual(g.starGoals, [8, 9]); assert.equal(g.limit, undefined); play(g, 1);
   assert.deepEqual([4, 5, 10, 15].map(levelKind), ['normal', 'tiros', 'jefe', 'tiros']);
+});
+test('ataques del jefe: anunciados cada 3 tiros y evitables', () => {
+  assert.deepEqual([1, 2, 3, 6].map((t) => bossAttack(10, t)), [null, null, 'avalancha', 'avalancha']);
+  assert.equal(new Set([3, 6, 9].map((t) => bossAttack(40, t))).size, 3);
+  const at = (n, hit) => { const g = Game.level(n); g.turn = 3; g.boss.hp = 300; g.cells = [g.boss]; g.index(); g.shoot(0.2); g.toFire = 0; if (hit) for (let i = 0; i < g.attackNeed; i++) g.damage(g.boss, 1); g.endTurn(); return g; };
+  const kinds = (g) => g.events.filter((e) => ['attack', 'stopped'].includes(e.type)).map((e) => e.type).join();
+  let g = at(10); assert.equal(kinds(g), 'attack'); assert.equal(Math.max(...g.cells.filter((c) => c.t !== 'B').map((c) => c.r)), 4);
+  g = at(10, true); assert.equal(kinds(g), 'stopped'); assert.equal(Math.max(...g.cells.filter((c) => c.t !== 'B').map((c) => c.r)), 3);
+  g = at(30); assert.ok(g.boss.hp > 300 && g.boss.hp <= g.boss.max); assert.equal(at(30, true).boss.hp, 300 - g.attackNeed);
+  g = at(20); const s = g.boss.shield; assert.ok(s > 0); g = new Game(clean({ runs: { level: g.snapshot() } }).runs.level); assert.equal(g.boss.shield, s); g.damage(g.boss, 1); assert.equal(g.boss.shield, s - 1); assert.equal(g.boss.hp, 300);
 });
 test('los retos siempre tienen láseres y huecos', () => { for (let n = 5; n <= 500; n += 10) { const g = Game.level(n); assert.ok(g.cells.filter((c) => 'hv'.includes(c.t)).length >= 3); assert.ok(g.cells.filter(isSolid).length <= 23); assert.equal(new Set(g.cells.map((c) => c.r * 7 + c.c)).size, g.cells.length); } });
 test('200 niveles válidos y siempre iguales', () => { for (let n = 1; n <= 200; n++) { const l = buildLevel(n); assert.deepEqual(l, buildLevel(n)); assert.ok(l.rows.some((r) => r.some(isSolid))); } });

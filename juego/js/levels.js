@@ -102,6 +102,15 @@ export function buildBoss(n) {
   return { balls, boss: { c: 2, r: 1, w: 3, h: 2, t: 'B', hp, max: hp }, ref: Math.ceil(balls * 0.7) };
 }
 
+// Ataque que el jefe prepara en este tiro (uno cada 3), o null.
+// Los tres primeros jefes presentan un ataque cada uno; después los combinan.
+const ATTACKS = ['avalancha', 'escudo', 'cura'];
+export function bossAttack(n, turn) {
+  if (turn % 3) return null;
+  const tier = n / 10;
+  return tier <= 3 ? ATTACKS[tier - 1] : ATTACKS[(turn / 3 + tier) % 3];
+}
+
 export function bossRow(n, i) {
   const rnd = rngFrom(n * 104729 + i * 7919), cols = [0, 1, 2, 3, 4, 5, 6];
   for (let k = 6; k > 0; k--) { const j = Math.floor(rnd() * (k + 1)); [cols[k], cols[j]] = [cols[j], cols[k]]; }
@@ -136,6 +145,6 @@ export function buildShots(n) {
 // Tiros máximos para 3 y 2 estrellas.
 export function goalsFor(n) {
   const kind = levelKind(n), par = levelPar(n);
-  return kind === 'tiros' ? [3, 4] : kind === 'jefe' ? [8, 12] : [Math.ceil(par * 0.85), par];
+  return kind === 'tiros' ? [3, 4] : kind === 'jefe' ? (n < 40 ? [8, 12] : [10, 15]) : [Math.ceil(par * 0.85), par];
 }
 export const starsFor = (goals, turns) => (turns <= goals[0] ? 3 : turns <= goals[1] ? 2 : 1);
