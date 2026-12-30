@@ -25,7 +25,7 @@ export function clean(d) {
     ...shop, up: Math.min(UPGRADE_PRICES.length, int(d.up)),
     sound: d.sound !== false, music: !!d.music, seenHelp: !!d.seenHelp,
     fast: !!d.fast,
-    seen: ['x', 'laser', 'k', 'B', 'tiros', 'ataque', 'baja'].filter((k) => Array.isArray(d.seen) && d.seen.includes(k)),
+    seen: ['x', 'laser', 'k', 'B', 'tiros', 'ataque', 'baja', 'dibujo'].filter((k) => Array.isArray(d.seen) && d.seen.includes(k)),
     daily: cleanDaily(d.daily),
     runs: { endless: validRun(d.runs?.endless) ? d.runs.endless : null, level: validRun(d.runs?.level) ? d.runs.level : null },
   };

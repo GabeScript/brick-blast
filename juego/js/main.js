@@ -1,5 +1,5 @@
 import { Game, CHEST_COINS, W, LAUNCH_Y, MIN_ANGLE } from './engine.js';
-import { starsFor, levelKind, waveKind } from './levels.js';
+import { starsFor, levelKind, waveKind, pictureFor } from './levels.js';
 import { load, store, exportCode, importCode } from './save.js';
 import { SKINS, THEMES, SHELVES, UPGRADE_PRICES, UPGRADE_BALLS, take, upgrade } from './shop.js';
 import { roll, missions, track, claim, gift, claimGift, pending } from './daily.js';
@@ -60,10 +60,10 @@ function drawLevels() {
   $('starTotal').textContent = `${save.stars.reduce((a, b) => a + b, 0)} ★`;
   $('levelGrid').replaceChildren(...Array.from({ length: total }, (_, i) => {
     const n = i + 1, b = el('button', { disabled: n > next, className: `${n === next ? 'next ' : ''}${levelKind(n)}`, onclick: () => chooseLevel(n) }, String(n), starRow(save.stars[i] || 0));
-    b.setAttribute('aria-label', `Nivel ${n}${{ jefe: ', jefe', tiros: ', reto de tiros', normal: '' }[levelKind(n)]}${n > next ? ', bloqueado' : ''}`);
+    b.setAttribute('aria-label', `Nivel ${n}${{ jefe: ', jefe', dibujo: ', dibujo', tiros: ', reto de tiros', normal: '' }[levelKind(n)]}${n > next ? ', bloqueado' : ''}`);
     return b;
   }));
-  $('levelGrid').prepend(el('p', { className: 'legend' }, el('span', {}, el('i'), 'Jefe'), el('span', {}, el('i', { className: 't' }), 'Reto de tiros')));
+  $('levelGrid').prepend(el('p', { className: 'legend' }, el('span', {}, el('i'), 'Jefe'), el('span', {}, el('i', { className: 't' }), 'Tiros'), el('span', {}, el('i', { className: 'd' }), 'Dibujo')));
   $('levelGrid').querySelector('.next')?.scrollIntoView({ block: 'center' });
 }
 
@@ -160,7 +160,7 @@ function applyTheme() {
 function drawHud() {
   if (!game) return;
   const end = game.mode === 'endless';
-  $('hudTitle').textContent = end ? `Ola ${game.turn}` : game.boss ? `Nivel ${game.level} · Jefe` : `Nivel ${game.level}`;
+  $('hudTitle').textContent = end ? `Ola ${game.turn}` : game.boss ? `Nivel ${game.level} · Jefe` : game.slow ? `Nivel ${game.level} · ${pictureFor(game.level)[0]}` : `Nivel ${game.level}`;
   const left = game.limit - game.turn + 1;
   $('hudSub').textContent = end ? `Récord ${Math.max(save.best, game.turn)}` : game.limit ? (left > 1 ? `Quedan ${left} tiros` : left === 1 ? '¡Último tiro!' : 'Sin tiros') + (game.turn <= game.starGoals[0] ? ` · 3★ hasta el ${game.starGoals[0]}` : '') : `Tiro ${game.turn} · 3★ hasta el ${game.starGoals[0]}`;
   const fly = game.phase === 'fly';
@@ -182,6 +182,7 @@ function drawBar() {
 // Explica cada objeto especial la primera vez que aparece.
 const TIPS = [
   ['B', (c) => c.t === 'B', '¡Un jefe!', 'No baja, pero invoca una fila nueva después de cada tiro. Rómpelo antes de que sus ladrillos lleguen abajo y ganas el nivel.'],
+  ['dibujo', (c, g) => g.slow > 0, '¡Un dibujo!', 'Rómpelo entero. Aquí el tablero solo baja cada 2 tiros, así que tienes más tiempo para pensar.'],
   ['ataque', (c, g) => !!g.attack, '¡Va a atacar!', 'El aviso sobre el jefe dice qué prepara y cuántos golpes darle en este tiro para evitarlo. Si no llegas, atacará.'],
   ['tiros', (c, g) => g.limit > 0, 'Reto de tiros', 'Aquí los ladrillos no bajan, pero tienes los tiros contados. Rómpelos todos antes de quedarte sin tiros.'],
   ['x', (c) => c.t === 'x', 'Ladrillo bomba', 'Rómpelo y dañará a todos los ladrillos que lo rodean.'],
@@ -254,7 +255,7 @@ function win() {
   save.stars[n - 1] = Math.max(old, stars); save.coins += prize; progress('wins'); persist();
   sfx.win(stars); view.party();
   // Deja ver el confeti un momento antes del resultado.
-  setTimeout(() => { if (screen === 'game' && game === g) modal('¡Nivel superado!', `Lo lograste en ${game.turn} ${game.turn === 1 ? 'tiro' : 'tiros'}.\nGanas ${prize} monedas.`, [
+  setTimeout(() => { if (screen === 'game' && game === g) modal(g.slow ? '¡Dibujo completado!' : '¡Nivel superado!', `Lo lograste en ${game.turn} ${game.turn === 1 ? 'tiro' : 'tiros'}.\nGanas ${prize} monedas.`, [
     ['Siguiente nivel', 'main', () => start(Game.level(n + 1))], ['Repetir', 'flat', () => start(Game.level(n))], ['Menú', 'flat', () => show('menu')]], stars); }, 700);
 }
 

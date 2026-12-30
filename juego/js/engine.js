@@ -1,5 +1,5 @@
 // Motor del juego: física y reglas. No toca el DOM, así se puede probar con Node.
-import { endlessRow, buildLevel, buildBoss, buildShots, bossRow, bossAttack, goalsFor, levelKind, levelPar } from './levels.js';
+import { endlessRow, buildLevel, buildBoss, buildShots, buildPicture, bossRow, bossAttack, goalsFor, levelKind, levelPar } from './levels.js';
 
 export const COLS = 7, ROWS = 10, CELL = 100;
 export const W = COLS * CELL, H = ROWS * CELL;
@@ -44,6 +44,10 @@ export class Game {
       const { balls, limit, cells, ref } = buildShots(n);
       return new Game({ ...base, balls, limit, cells, ref, totalHp: totalOf(cells) });
     }
+    if (kind === 'dibujo') {
+      const { balls, cells, ref, slow } = buildPicture(n);
+      return new Game({ ...base, balls, cells, ref, slow, totalHp: totalOf(cells) });
+    }
     if (kind === 'jefe') {
       const { balls, boss, ref } = buildBoss(n);
       const g = new Game({ ...base, balls, ref, cells: [boss], totalHp: boss.max, made: 0 });
@@ -63,12 +67,14 @@ export class Game {
   // Ataque anunciado y la vida que hay que quitarle en este tiro para evitarlo.
   get attack() { return this.boss ? bossAttack(this.level, this.turn) : null; }
   get attackNeed() { return Math.ceil(this.boss.max * ATTACK_STOP); }
+  // En los dibujos solo baja en los tiros pares.
+  get drops() { return !this.limit && (!this.slow || this.turn % this.slow === 0); }
   get boss() { return this.cells.find((c) => c.t === 'B'); }
 
   // Solo se guarda entre tiros, cuando el tablero está quieto.
   snapshot() {
-    const { mode, level, turn, balls, launchX, ref, revived, dbl, totalHp, goals, limit, made } = this;
-    return JSON.parse(JSON.stringify({ mode, level, turn, balls, launchX, ref, revived, dbl, totalHp, goals, limit, made, over: this.phase === 'over' || undefined, cells: this.cells, queue: this.queue }));
+    const { mode, level, turn, balls, launchX, ref, revived, dbl, totalHp, goals, limit, slow, made } = this;
+    return JSON.parse(JSON.stringify({ mode, level, turn, balls, launchX, ref, revived, dbl, totalHp, goals, limit, slow, made, over: this.phase === 'over' || undefined, cells: this.cells, queue: this.queue }));
   }
 
   index() {
@@ -258,6 +264,9 @@ export class Game {
     else if (this.limit) {
       this.turn++;
       this.phase = this.turn > this.limit ? 'over' : 'aim';
+    } else if (!this.drops) {
+      this.turn++;
+      this.phase = 'aim';
     } else {
       const attack = this.attack && (this.bossHit || 0) < this.attackNeed ? this.attack : null;
       this.phase = 'aim';

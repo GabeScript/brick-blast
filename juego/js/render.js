@@ -1,6 +1,8 @@
 // Dibujo del tablero en canvas, con partículas y animaciones.
 import { W, H, CELL, R, LAUNCH_Y, COLS, ROWS, isSolid } from './engine.js';
 
+import { PALETTE, DARK_COLORS } from './pictures.js';
+
 const HEAT = ['#48d1b5', '#93d94e', '#ffd43b', '#ffa133', '#ff6b57', '#ee4f8f'];
 const INK = '#13202b', FONT = 'ui-rounded, "SF Pro Rounded", "Arial Rounded MT Bold", system-ui, sans-serif';
 const calm = matchMedia('(prefers-reduced-motion: reduce)');
@@ -57,7 +59,7 @@ export class Renderer {
   }
 
   burst(cell, ref, n = 10) {
-    const x = (cell.c + (cell.w || 1) / 2) * CELL, y = (cell.r + (cell.h || 1) / 2) * CELL, color = this.color(Math.min(1, cell.max / ref));
+    const x = (cell.c + (cell.w || 1) / 2) * CELL, y = (cell.r + (cell.h || 1) / 2) * CELL, color = PALETTE[cell.p] || this.color(Math.min(1, cell.max / ref));
     if (calm.matches) n = 3;
     for (let i = 0; i < n && this.bits.length < 260; i++) {
       const a = Math.random() * TAU, v = 120 + Math.random() * 420;
@@ -137,6 +139,10 @@ export class Renderer {
       const f = game.flying[0], dx = (f ? f.x : game.launchX) - 350, dy = (f ? f.y : LAUNCH_Y) - 174, d = Math.hypot(dx, dy) || 1;
       this.look = [this.look[0] + (dx / d - this.look[0]) * 0.15, this.look[1] + (dy / d - this.look[1]) * 0.15];
     }
+    if (game.slow && game.phase === 'aim') {
+      x.textAlign = 'left'; x.textBaseline = 'middle'; x.font = `700 25px ${FONT}`; x.fillStyle = game.drops ? '#ffb3a6' : '#8fe6d3';
+      x.fillText(game.drops ? '↓ Baja tras este tiro' : 'Este tiro no baja', 12, (ROWS - 1) * CELL + 28);
+    }
     x.save(); x.beginPath(); x.rect(-20, 0, W + 40, H); x.clip();
     x.textAlign = 'center'; x.textBaseline = 'middle';
     for (const c of game.cells) {
@@ -203,14 +209,14 @@ export class Renderer {
     const x = this.cx, p = this.pulse.get(c) || 0;
     const s = 1 - 0.07 * p;
     x.save(); x.translate(px + 50, py + 50); x.scale(s, s);
-    x.drawImage(this.sprite(c.t === 'k' ? '#9a5a2c' : this.color(this.heat(c, ref)), c.t), -50, -50, CELL, CELL);
+    x.drawImage(this.sprite(c.t === 'k' ? '#9a5a2c' : PALETTE[c.p] || this.color(this.heat(c, ref)), c.t), -50, -50, CELL, CELL);
     if (p) {
       x.globalAlpha = p * 0.4; x.fillStyle = '#fff'; x.beginPath(); x.roundRect(-46, -46, 92, 92, 18); x.fill(); x.globalAlpha = 1;
       const n = p - dt * 9; if (n > 0) this.pulse.set(c, n); else this.pulse.delete(c);
     }
     const len = String(c.hp).length;
     x.font = `800 ${len > 3 ? 28 : len > 2 ? 36 : 42}px ${FONT}`;
-    x.fillStyle = c.t === 'b' ? INK : '#fff4d6';
+    x.fillStyle = c.t === 'b' && c.p !== DARK_COLORS ? INK : '#fff4d6';
     x.fillText(c.hp, 0, 1);
     x.restore();
   }

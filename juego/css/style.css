@@ -50,9 +50,9 @@ h1 b:nth-child(2){--c:#93d94e!important}h1 b:nth-child(3){--c:var(--sun)!importa
 .grid button small{display:block;font-size:11px;color:var(--line);letter-spacing:1px}
 .grid button small b{color:var(--sun)}
 .grid .next{background:var(--sun);color:var(--ink)}.grid .next small{color:rgba(19,32,43,.4)}
-.grid .jefe{box-shadow:inset 0 0 0 3px var(--coral)}.grid .tiros{box-shadow:inset 0 0 0 3px var(--mint)}
+.grid .jefe{box-shadow:inset 0 0 0 3px var(--coral)}.grid .dibujo{box-shadow:inset 0 0 0 3px #b78cff}.grid .tiros{box-shadow:inset 0 0 0 3px var(--mint)}
 .legend{grid-column:1/-1;display:flex;gap:18px;justify-content:center;color:var(--soft);font-size:14px;font-weight:700}
-.legend i{display:inline-block;width:13px;height:13px;margin-right:6px;border-radius:4px;border:3px solid var(--coral);vertical-align:-1px}.legend i.t{border-color:var(--mint)}
+.legend i{display:inline-block;width:13px;height:13px;margin-right:6px;border-radius:4px;border:3px solid var(--coral);vertical-align:-1px}.legend i.d{border-color:#b78cff}.legend i.t{border-color:var(--mint)}
 .grid button:disabled{opacity:.55}
 .skins{display:grid;grid-template-columns:1fr 1fr;gap:12px;align-content:start}
 .skins button{padding:18px 10px;border-radius:18px;background:var(--bg2);border:3px solid transparent;font-weight:800}

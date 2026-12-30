@@ -7,6 +7,7 @@ import { clean, exportCode, importCode } from '../juego/js/save.js';
 import { cleanDaily, roll, missions, track, claim, claimGift, dayOf } from '../juego/js/daily.js';
 import { AimTracker } from '../juego/js/aim.js';
 import { take, upgrade, SHELVES } from '../juego/js/shop.js';
+import { PICTURES, PALETTE } from '../juego/js/pictures.js';
 import { play, run } from './bot.mjs';
 
 const solo = (cells, extra = {}) => new Game({ mode: 'level', level: 1, turn: 1, balls: 1, launchX: 350, cells, queue: [], ref: 5, revived: false, dbl: false, ...extra });
@@ -112,6 +113,7 @@ test('los niveles especiales se guardan y una partida antigua conserva sus regla
   for (const n of [5, 10]) { const s = Game.level(n).snapshot(), r = clean({ runs: { level: JSON.parse(JSON.stringify(s)) } }).runs.level; assert.ok(r); const x = new Game(r), y = Game.level(n); play(x, 1); play(y, 1); assert.deepEqual(x.snapshot(), y.snapshot()); }
   const old = Game.level(9).snapshot(); old.level = 10; delete old.goals; const g = new Game(old); assert.deepEqual(g.starGoals, [8, 9]); assert.equal(g.limit, undefined); play(g, 1);
   assert.deepEqual([4, 5, 10, 15].map(levelKind), ['normal', 'tiros', 'jefe', 'tiros']);
+  assert.deepEqual([3, 8, 13, 9].map(levelKind), ['normal', 'dibujo', 'dibujo', 'normal']);
 });
 test('ataques del jefe: anunciados cada 3 tiros y evitables', () => {
   assert.deepEqual([1, 2, 3, 6].map((t) => bossAttack(10, t)), [null, null, 'avalancha', 'avalancha']);
@@ -139,6 +141,15 @@ test('los primeros niveles presentan una cosa cada uno', () => {
   assert.ok(kinds(3).has('h') && !kinds(3).has('x')); assert.ok(kinds(4).has('x') && !kinds(4).has('h'));
   for (const n of [1, 2, 3, 4]) for (const r of buildLevel(n).rows) for (const c of r) assert.ok('bx+$hv'.includes(c.t) && c.c < 7 && (c.t.match(/[bx]/) ? c.hp > 0 : true));
   let won = 0; for (let i = 0; i < 60; i++) if (run(() => Game.level(1), 0).phase === 'won') won++; assert.ok(won >= 54, `nivel 1 al azar: ${won}/60`);
+});
+test('dibujos: 7 columnas, colores válidos y caben en el tablero', () => {
+  assert.equal(new Set(PICTURES.map((p) => p[0])).size, PICTURES.length);
+  for (const [name, ...map] of PICTURES) { assert.ok(map.length <= 7, name); for (const l of map) { assert.equal(l.length, 7, `${name}: ${l}`); assert.ok([...l].every((p) => p === '.' || PALETTE[p]), `${name}: ${l}`); } }
+  for (let n = 8; n < 300; n += 5) if (n % 10 === 3 || n % 10 === 8) { const g = Game.level(n); assert.equal(g.slow, 2); assert.equal(new Set(g.cells.map((c) => c.r * 7 + c.c)).size, g.cells.length); }
+});
+test('dibujos: bajan solo cada 2 tiros y se guardan', () => {
+  let g = Game.level(8); g.cells = [{ ...b(0, 3, 9999), p: 'y' }]; g.index(); play(g, 1.5); assert.equal(g.cells[0].r, 3); assert.equal(g.turn, 2);
+  g = new Game(clean({ runs: { level: JSON.parse(JSON.stringify(g.snapshot())) } }).runs.level); assert.equal(g.cells[0].p, 'y'); play(g, 1.5); assert.equal(g.cells[0].r, 4); play(g, 1.5); assert.equal(g.cells[0].r, 4);
 });
 test('los retos siempre tienen láseres y huecos', () => { for (let n = 5; n <= 500; n += 10) { const g = Game.level(n); assert.ok(g.cells.filter((c) => 'hv'.includes(c.t)).length >= 3); assert.ok(g.cells.filter(isSolid).length <= 23); assert.equal(new Set(g.cells.map((c) => c.r * 7 + c.c)).size, g.cells.length); } });
 test('200 niveles válidos y siempre iguales', () => { for (let n = 1; n <= 200; n++) { const l = buildLevel(n); assert.deepEqual(l, buildLevel(n)); assert.ok(l.rows.some((r) => r.some(isSolid))); } });

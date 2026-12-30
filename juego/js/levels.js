@@ -1,4 +1,6 @@
 // Generación de filas y niveles. Cada nivel sale siempre igual (semilla fija).
+import { PICTURES } from './pictures.js';
+
 const COLS = 7;
 
 export function rngFrom(seed) {
@@ -114,7 +116,7 @@ export function buildLevel(n) {
 export function levelPar(n) { return Math.min(6 + Math.floor(n / 3), 18); }
 
 // ---------- Niveles especiales ----------
-export const levelKind = (n) => (n % 10 === 0 ? 'jefe' : n % 5 === 0 ? 'tiros' : 'normal');
+export const levelKind = (n) => (n % 10 === 0 ? 'jefe' : n % 5 === 0 ? 'tiros' : n > 3 && n % 5 === 3 ? 'dibujo' : 'normal');
 const ballsFor = (n) => Math.min(18 + n, 90);
 
 // Jefe: ocupa 3x2, no baja, e invoca una fila nueva después de cada tiro.
@@ -163,9 +165,25 @@ export function buildShots(n) {
   return { balls, limit, cells, ref: Math.ceil(each * 1.3) };
 }
 
+// Dibujo: la figura entera está a la vista y el tablero solo baja cada 2 tiros.
+export const pictureFor = (n) => PICTURES[((n - 8) / 5) % PICTURES.length];
+export function buildPicture(n) {
+  const rnd = rngFrom(n * 32452843 + 5), balls = ballsFor(n), [, ...map] = pictureFor(n), cells = [], holes = [];
+  map.forEach((line, i) => [...line].forEach((p, c) => (p === '.' ? holes : cells).push({ c, r: i + 1, p })));
+  const each = balls * Math.min(9 + n * 0.09, 17) / cells.length;
+  for (const c of cells) { c.t = 'b'; c.hp = c.max = Math.max(1, Math.round(each * (0.8 + rnd() * 0.4))); }
+  // En los huecos de alrededor van los objetos.
+  for (const t of ['+', 'h', '$', '+', 'v', '$']) {
+    if (!holes.length) break;
+    const { c, r } = holes.splice(Math.floor(rnd() * holes.length), 1)[0];
+    cells.push({ c, r, t });
+  }
+  return { balls, cells, ref: Math.ceil(each * 1.2), slow: 2 };
+}
+
 // Tiros máximos para 3 y 2 estrellas.
 export function goalsFor(n) {
   const kind = levelKind(n), par = levelPar(n);
-  return kind === 'tiros' ? [3, 4] : kind === 'jefe' ? (n < 40 ? [8, 12] : [10, 15]) : [Math.ceil(par * 0.85), par];
+  return kind === 'tiros' ? [3, 4] : kind === 'dibujo' ? [5, 8] : kind === 'jefe' ? (n < 40 ? [8, 12] : [10, 15]) : [Math.ceil(par * 0.85), par];
 }
 export const starsFor = (goals, turns) => (turns <= goals[0] ? 3 : turns <= goals[1] ? 2 : 1);
