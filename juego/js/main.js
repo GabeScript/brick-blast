@@ -1,5 +1,5 @@
-import { Game, W, LAUNCH_Y, MIN_ANGLE, isSolid } from './engine.js';
-import { starsFor, levelPar } from './levels.js';
+import { Game, CHEST_COINS, W, LAUNCH_Y, MIN_ANGLE, isSolid } from './engine.js';
+import { starsFor, levelPar, waveKind } from './levels.js';
 import { load, store, exportCode, importCode, SKINS } from './save.js';
 import { roll, missions, track, claim, gift, claimGift, pending } from './daily.js';
 import { AimTracker } from './aim.js';
@@ -125,6 +125,7 @@ function drawBar() {
 // Explica cada objeto especial la primera vez que aparece.
 const TIPS = [
   ['x', (c) => c.t === 'x', 'Ladrillo bomba', 'Rómpelo y dañará a todos los ladrillos que lo rodean.'],
+  ['k', (c) => c.t === 'k', 'Cofre', 'Aguanta mucho más que los otros ladrillos, pero al romperlo ganas 5 monedas.'],
   ['laser', (c) => c.t === 'h' || c.t === 'v', 'Láser', 'Pasa las bolas por el círculo azul: cada una golpea toda la fila o columna que marcan las flechas.'],
 ];
 function tip() {
@@ -143,7 +144,14 @@ function modal(title, text, buttons, stars) {
 }
 
 // ---------- Partida ----------
-function start(g) { game = g; aim = null; paused = false; view.reset(); saveRun(); show('game'); view.drop = 1; tip(); }
+const WAVES = {
+  cofre: ['¡Cofre!', 'Rómpelo y gana 5 monedas'],
+  monedas: ['¡Lluvia de monedas!', 'Recoge todas las que puedas'],
+  bombas: ['¡Bombas!', 'Explótalas para limpiar el tablero'],
+  laser: ['¡Láseres!', 'Pasa las bolas por los círculos azules'],
+};
+let bestBefore = 0;
+function start(g) { game = g; bestBefore = save.best; aim = null; paused = false; view.reset(); saveRun(); show('game'); view.drop = 1; tip(); }
 function saveRun() { save.runs[game.mode] = game.phase === 'aim' ? game.snapshot() : null; persist(); }
 const resume = (mode) => start(new Game(structuredClone(save.runs[mode])));
 
@@ -157,7 +165,10 @@ function chooseLevel(n) {
 
 function finishTurn(e) {
   save.coins += e.coins;
-  if (game.mode === 'endless') { save.best = Math.max(save.best, game.turn); progress('wave', game.turn); }
+  if (game.mode === 'endless') { save.best = Math.max(save.best, game.turn); progress('wave', game.turn);
+    const w = game.phase === 'aim' && WAVES[waveKind(game.turn)];
+    if (w) view.announce(...w);
+  }
   saveRun();
   if (game.phase === 'won') win(); else if (game.phase === 'over') lose();
   refresh();
@@ -175,13 +186,14 @@ function win() {
 }
 
 function lose() {
-  sfx.lose();
+  const record = game.mode === 'endless' && game.turn > bestBefore;
+  if (record) { sfx.win(); view.party(); } else sfx.lose();
   const again = () => start(game.mode === 'endless' ? Game.endless() : Game.level(game.level));
   const b = [['Intentar de nuevo', 'alt', again], ['Menú', 'flat', () => show('menu')]];
   if (!game.revived && save.coins >= PRICE.revive) b.unshift([`Seguir por ${PRICE.revive} monedas`, 'main', () => {
     save.coins -= PRICE.revive; game.revive(); view.drop = 0; events(); saveRun(); refresh();
   }]);
-  modal('Llegaron abajo', game.mode === 'endless' ? `Aguantaste hasta la ola ${game.turn}.\nTu récord es la ola ${save.best}.` : `El nivel ${game.level} se resiste. Prueba a meter las bolas por un hueco para que reboten arriba.`, b);
+  modal(record ? '¡Nuevo récord!' : 'Llegaron abajo', game.mode === 'endless' ? (record ? `Aguantaste hasta la ola ${game.turn}.${bestBefore ? `\nAntes tu récord era la ola ${bestBefore}.` : ''}` : `Aguantaste hasta la ola ${game.turn}.\nTu récord es la ola ${save.best}.`) : `El nivel ${game.level} se resiste. Prueba a meter las bolas por un hueco para que reboten arriba.`, b);
 }
 
 function events() {
@@ -194,6 +206,7 @@ function events() {
       else if (e.type === 'boom') { view.burst(e.cell, game.ref, 24); view.bump(12); sfx.boom(); }
       else if (e.type === 'laser') { view.beam(e.cell); sfx.laser(); }
       else if (e.type === 'zap') { view.beam({ t: 'h', r: e.row, c: 0 }); view.bump(8); sfx.boom(); }
+      else if (e.type === 'chest') { view.pop(e.cell, `+${CHEST_COINS} monedas`, '#ffc53d'); view.burst(e.cell, game.ref, 24); view.bump(8); sfx.coin(); }
       else if (e.type === 'coin') { progress('items'); view.pop(e.cell, '+1', '#ffc53d'); sfx.coin(); }
       else if (e.type === 'ball') { progress('items'); view.pop(e.cell, '+1 bola'); sfx.ball(); }
       else if (e.type === 'shift') view.drop = e.rows;
@@ -226,7 +239,7 @@ stage.addEventListener('pointerup', (ev) => {
   const a = tracker.release(ev.timeStamp); dropAim();
   if (a === null || paused) return;
   combo = 0;
-  if (game.shoot(a)) { save.seenHelp = true; sfx.shoot(); refresh(); }
+  if (game.shoot(a)) { save.seenHelp = true; game.speed = save.fast ? 4 : 1; view.banner = null; sfx.shoot(); refresh(); }
 });
 stage.addEventListener('pointercancel', dropAim);
 stage.addEventListener('touchmove', (e) => e.preventDefault(), { passive: false });
@@ -260,8 +273,8 @@ $('pause').onclick = () => modal('Pausa', 'Tu partida se guarda sola después de
   ['Empezar de nuevo', 'flat', () => start(game.mode === 'endless' ? Game.endless() : Game.level(game.level))],
   ['Menú', 'flat', () => show('menu')]]);
 $('dbl').onclick = () => { if (game.phase !== 'aim' || game.dbl || save.coins < PRICE.dbl) return; save.coins -= PRICE.dbl; game.dbl = true; sfx.ball(); saveRun(); refresh(); };
-$('zap').onclick = () => { if (game.phase !== 'aim' || save.coins < PRICE.zap || !game.cells.some(isSolid)) return; save.coins -= PRICE.zap; combo = 0; game.zap(); events(); if (game.phase === 'aim') saveRun(); refresh(); };
-$('fast').onclick = () => { game.speed = game.speed > 1 ? 1 : 4; drawHud(); };
+$('zap').onclick = () => { if (game.phase !== 'aim' || save.coins < PRICE.zap || !game.cells.some(isSolid)) return; save.coins -= PRICE.zap; combo = 0; save.coins += game.zap(); events(); if (game.phase === 'aim') saveRun(); refresh(); };
+$('fast').onclick = () => { save.fast = !save.fast; game.speed = save.fast ? 4 : 1; persist(); drawHud(); };
 $('recall').onclick = () => game.recall();
 $('sound').onclick = () => { save.sound = !save.sound; setSound(save.sound); unlock(); persist(); refresh(); };
 $('copyCode').onclick = async () => {

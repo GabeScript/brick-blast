@@ -2,7 +2,7 @@ import test from 'node:test';
 import assert from 'node:assert/strict';
 import { readFileSync, existsSync, readdirSync } from 'node:fs';
 import { Game, isSolid } from '../juego/js/engine.js';
-import { buildLevel } from '../juego/js/levels.js';
+import { buildLevel, endlessRow, waveKind } from '../juego/js/levels.js';
 import { clean, exportCode, importCode } from '../juego/js/save.js';
 import { cleanDaily, roll, missions, track, claim, claimGift, dayOf } from '../juego/js/daily.js';
 import { AimTracker } from '../juego/js/aim.js';
@@ -63,6 +63,22 @@ test('al soltar se ignora el temblor del dedo, pero no un giro rápido', () => {
   t.add(null, 50); assert.equal(t.release(60), null); t.reset(); assert.equal(t.release(1), null);
 });
 test('ningún nivel tiene filas cerradas', () => { for (let n = 1; n <= 200; n++) for (const r of buildLevel(n).rows) assert.ok(r.filter(isSolid).length < 7, `nivel ${n}`); });
+test('olas especiales: caben, llevan ladrillo y cofre cada 10', () => {
+  for (let w = 1; w <= 200; w++) for (let i = 0; i < 5; i++) {
+    const r = endlessRow(w); assert.equal(new Set(r.map((c) => c.c)).size, r.length); assert.ok(r.every((c) => c.c >= 0 && c.c < 7));
+    assert.ok(r.some(isSolid) && r.filter(isSolid).length < 7); assert.equal(r.some((c) => c.t === 'k'), w % 10 === 0);
+  }
+  assert.deepEqual([1, 5, 10, 15, 25].map(waveKind), [null, 'monedas', 'cofre', 'bombas', 'laser']);
+});
+test('el cofre da 5 monedas, por tiro o quitando la fila', () => {
+  const g = solo([b(3, 3, 1, 'k'), b(0, 1, 9)]); g.shoot(Math.PI / 2); while (g.phase === 'fly') g.step();
+  assert.equal(g.events.find((e) => e.type === 'turn').coins, 5);
+  assert.equal(solo([b(3, 3, 9, 'k'), b(0, 1, 9)]).zap(), 5); assert.equal(solo([b(3, 3, 9)]).zap(), 0);
+});
+test('lanzar muchas bolas no tarda más de 2 segundos y salen todas', () => {
+  const g = solo([b(0, 1, 9999)], { balls: 300 }); g.shoot(1.2); let n = 0; while (g.toFire) { g.step(); n++; } assert.ok(n <= 2.1 * 240, String(n)); assert.equal(g.flying.length, 300);
+});
+test('una partida con cofre se guarda y se recupera', () => { const s = solo([b(3, 3, 9, 'k')], { mode: 'endless' }).snapshot(); assert.ok(clean({ runs: { endless: s } }).runs.endless); });
 test('200 niveles válidos y siempre iguales', () => { for (let n = 1; n <= 200; n++) { const l = buildLevel(n); assert.deepEqual(l, buildLevel(n)); assert.ok(l.rows.some((r) => r.some(isSolid))); } });
 test('código de respaldo: ida y vuelta, y rechaza códigos rotos', () => {
   const d = clean({ coins: 77, best: 12, stars: [3, 2], skins: ['menta'], skin: 'menta' }), c = exportCode(d);

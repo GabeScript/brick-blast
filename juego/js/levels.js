@@ -13,10 +13,25 @@ export function rngFrom(seed) {
 
 const brick = (c, hp, t = 'b') => ({ c, t, hp, max: hp });
 
+// Olas especiales del modo infinito: una cada 5.
+export function waveKind(wave) {
+  if (wave < 5 || wave % 5) return null;
+  return wave % 10 === 0 ? 'cofre' : ['monedas', 'bombas', 'laser'][Math.floor(wave / 10) % 3];
+}
+
 export function endlessRow(wave, rnd = Math.random) {
   const cols = [0, 1, 2, 3, 4, 5, 6];
   for (let i = cols.length - 1; i > 0; i--) { const j = Math.floor(rnd() * (i + 1)); [cols[i], cols[j]] = [cols[j], cols[i]]; }
   const row = [{ c: cols.pop(), t: '+' }];
+  const kind = waveKind(wave);
+  if (kind) {
+    const hp = Math.round(wave * (1 + wave / 150)), put = (n, make) => { while (n--) row.push(make(cols.pop())); };
+    if (kind === 'cofre') { put(1, (c) => brick(c, hp * 3, 'k')); put(2, (c) => brick(c, hp)); }
+    else if (kind === 'monedas') { put(4, (c) => ({ c, t: '$' })); put(1, (c) => brick(c, hp)); }
+    else if (kind === 'bombas') { put(2, (c) => brick(c, hp, 'x')); put(3, (c) => brick(c, hp)); }
+    else { put(1, (c) => ({ c, t: 'h' })); put(1, (c) => ({ c, t: 'v' })); put(3, (c) => brick(c, hp)); }
+    return row;
+  }
   if (rnd() < 0.3) row.push({ c: cols.pop(), t: '$' });
   if (wave > 4 && rnd() < 0.16) row.push({ c: cols.pop(), t: rnd() < 0.5 ? 'h' : 'v' });
   const hp = Math.round(wave * (1 + wave / 150));

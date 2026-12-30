@@ -6,11 +6,13 @@ export const W = COLS * CELL, H = ROWS * CELL;
 export const R = 12;
 export const LAUNCH_Y = H - R;
 export const MIN_ANGLE = 0.16;
-const SPEED = 1400, STEP = 1 / 240, FIRE_GAP = 0.045, RETURN_SPEED = 3200;
+const SPEED = 1400, STEP = 1 / 240, FIRE_GAP = 0.045, FIRE_MAX = 2, RETURN_SPEED = 3200;
 const DANGER_ROW = ROWS - 1;
 
-// Tipos de celda: b ladrillo, x bomba, + bola extra, $ moneda, h/v láser
-export const isSolid = (c) => c.t === 'b' || c.t === 'x';
+export const CHEST_COINS = 5;
+
+// Tipos de celda: b ladrillo, x bomba, k cofre, + bola extra, $ moneda, h/v láser
+export const isSolid = (c) => c.t === 'b' || c.t === 'x' || c.t === 'k';
 
 export class Game {
   constructor(state) {
@@ -115,6 +117,8 @@ export class Game {
     this.vy = -Math.sin(angle) * SPEED;
     this.toFire = this.balls * (this.dbl ? 2 : 1);
     this.dbl = false;
+    // Con muchas bolas salen más seguidas: lanzarlas nunca tarda más de 2 segundos.
+    this.gap = Math.min(FIRE_GAP, FIRE_MAX / this.toFire);
     this.fireT = 0; this.time = 0; this.speed = 1; this.acc = 0;
     this.flying = []; this.nextX = null;
     this.gained = 0; this.coins = 0;
@@ -135,7 +139,7 @@ export class Game {
     if (this.toFire > 0 && this.fireT <= 0) {
       this.flying.push({ x: this.launchX, y: LAUNCH_Y, vx: this.vx, vy: this.vy, back: false, item: null });
       this.toFire--;
-      this.fireT = FIRE_GAP;
+      this.fireT += this.gap;
     }
     let done = 0;
     for (const b of this.flying) {
@@ -185,6 +189,7 @@ export class Game {
     if (cell.hp > 0) { this.events.push({ type: 'hit', cell }); return; }
     this.remove(cell);
     this.events.push({ type: 'break', cell });
+    if (cell.t === 'k') { this.coins += CHEST_COINS; this.events.push({ type: 'chest', cell }); }
     if (cell.t !== 'x') return;
     this.events.push({ type: 'boom', cell });
     for (const o of [...this.cells]) {
@@ -241,15 +246,17 @@ export class Game {
 
   // ---------- Ayudas ----------
   zap() {
-    if (this.phase !== 'aim' || !this.bricksLeft()) return false;
+    if (this.phase !== 'aim' || !this.bricksLeft()) return 0;
+    let coins = 0;
     const low = Math.max(...this.cells.filter(isSolid).map((c) => c.r));
     for (const c of this.cells.filter((c) => isSolid(c) && c.r === low)) {
       this.remove(c);
       this.events.push({ type: 'break', cell: c });
+      if (c.t === 'k') { coins += CHEST_COINS; this.events.push({ type: 'chest', cell: c }); }
     }
     this.events.push({ type: 'zap', row: low });
     if (!this.bricksLeft()) this.settle();
-    return true;
+    return coins;
   }
 
   revive() {

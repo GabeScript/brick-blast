@@ -16,7 +16,7 @@ export class Renderer {
     this.reset();
   }
 
-  reset() { this.bits = []; this.pops = []; this.beams = []; this.shake = 0; this.drop = 0; this.pulse = new Map(); this.t = 0; }
+  reset() { this.bits = []; this.pops = []; this.beams = []; this.shake = 0; this.drop = 0; this.pulse = new Map(); this.t = 0; this.banner = null; }
 
   resize(boxW, boxH) {
     const s = Math.max(0.1, Math.min(boxW / W, boxH / H)), dpr = Math.min(devicePixelRatio || 1, 3);
@@ -31,8 +31,8 @@ export class Renderer {
   color(h) { return HEAT[Math.min(HEAT.length - 1, Math.floor(h * HEAT.length))]; }
 
   // Cada ladrillo se dibuja una vez por color y luego se copia: mucho más rápido.
-  sprite(color, bomb) {
-    const key = color + bomb;
+  sprite(color, kind) {
+    const key = color + kind;
     if (this.sprites.has(key)) return this.sprites.get(key);
     const c = document.createElement('canvas'), n = Math.ceil(CELL * this.k);
     c.width = c.height = n;
@@ -40,7 +40,12 @@ export class Renderer {
     x.fillStyle = mix(color, '#0b1a26', 0.38); x.beginPath(); x.roundRect(4, 4, 92, 92, 18); x.fill();
     x.fillStyle = color; x.beginPath(); x.roundRect(4, 4, 92, 83, 18); x.fill();
     x.fillStyle = mix(color, '#ffffff', 0.35); x.beginPath(); x.roundRect(14, 10, 72, 7, 4); x.fill();
-    if (bomb) {
+    if (kind === 'k') {
+      x.fillStyle = '#ffd43b'; x.fillRect(4, 19, 92, 7); x.fillRect(4, 74, 92, 7); x.fillRect(20, 4, 9, 83); x.fillRect(71, 4, 9, 83);
+      x.fillStyle = INK; x.beginPath(); x.roundRect(12, 27, 76, 46, 12); x.fill();
+      x.fillStyle = '#fff4d6'; x.beginPath(); x.arc(50, 79, 8, 0, TAU); x.fill();
+    }
+    if (kind === 'x') {
       x.fillStyle = INK; x.beginPath(); x.roundRect(13, 22, 74, 56, 14); x.fill();
       x.strokeStyle = INK; x.lineWidth = 6; x.lineCap = 'round';
       x.beginPath(); x.moveTo(70, 24); x.quadraticCurveTo(76, 10, 86, 14); x.stroke();
@@ -58,6 +63,8 @@ export class Renderer {
       this.bits.push({ x, y, vx: Math.cos(a) * v, vy: Math.sin(a) * v - 160, s: 8 + Math.random() * 16, a, w: (Math.random() - 0.5) * 14, life: 0.7, color });
     }
   }
+
+  announce(title, sub) { this.banner = { title, sub, life: 1.7, full: 1.7 }; }
 
   party() {
     const n = calm.matches ? 12 : 90;
@@ -135,6 +142,14 @@ export class Renderer {
     this.bits = this.bits.filter((p) => p.life > 0);
     x.font = `900 38px ${FONT}`; x.textAlign = 'center';
     for (const p of this.pops) { x.globalAlpha = Math.max(0, Math.min(1, p.life * 2)); x.fillStyle = p.color; x.fillText(p.text, p.x, p.y - (0.8 - p.life) * 90); p.life -= dt; }
+    if (this.banner) {
+      const b = this.banner;
+      x.globalAlpha = Math.max(0, Math.min(1, b.life * 3, (b.full - b.life) * 8));
+      x.fillStyle = 'rgba(11,26,38,.82)'; x.fillRect(0, H * 0.62, W, 118);
+      x.fillStyle = '#ffd43b'; x.font = `900 46px ${FONT}`; x.fillText(b.title, W / 2, H * 0.62 + 42);
+      x.fillStyle = '#fff4d6'; x.font = `700 27px ${FONT}`; x.fillText(b.sub, W / 2, H * 0.62 + 88);
+      b.life -= dt; if (b.life <= 0) this.banner = null;
+    }
     x.globalAlpha = 1;
     this.pops = this.pops.filter((p) => p.life > 0);
   }
@@ -143,14 +158,14 @@ export class Renderer {
     const x = this.cx, p = this.pulse.get(c) || 0;
     const s = 1 - 0.07 * p;
     x.save(); x.translate(px + 50, py + 50); x.scale(s, s);
-    x.drawImage(this.sprite(this.color(this.heat(c, ref)), c.t === 'x'), -50, -50, CELL, CELL);
+    x.drawImage(this.sprite(c.t === 'k' ? '#9a5a2c' : this.color(this.heat(c, ref)), c.t), -50, -50, CELL, CELL);
     if (p) {
       x.globalAlpha = p * 0.4; x.fillStyle = '#fff'; x.beginPath(); x.roundRect(-46, -46, 92, 92, 18); x.fill(); x.globalAlpha = 1;
       const n = p - dt * 9; if (n > 0) this.pulse.set(c, n); else this.pulse.delete(c);
     }
     const len = String(c.hp).length;
     x.font = `800 ${len > 3 ? 28 : len > 2 ? 36 : 42}px ${FONT}`;
-    x.fillStyle = c.t === 'x' ? '#fff4d6' : INK;
+    x.fillStyle = c.t === 'b' ? INK : '#fff4d6';
     x.fillText(c.hp, 0, 1);
     x.restore();
   }
