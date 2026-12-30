@@ -31,6 +31,10 @@ test('partidas al azar siempre terminan', () => { for (let i = 0; i < 5; i++) { 
 test('guardar y reanudar da el mismo resultado', () => {
   const g = Game.level(12), h = new Game(g.snapshot()); play(g, 1.1); play(h, 1.1); assert.deepEqual(g.snapshot(), h.snapshot());
 });
+test('el progreso del nivel va de 0 a 1', () => {
+  const g = Game.level(9); assert.equal(g.progress(), 0); play(g, 1.2); const p = g.progress(); assert.ok(p > 0 && p < 1);
+  g.cells = []; g.queue = []; assert.equal(g.progress(), 1);
+});
 test('200 niveles válidos y siempre iguales', () => { for (let n = 1; n <= 200; n++) { const l = buildLevel(n); assert.deepEqual(l, buildLevel(n)); assert.ok(l.rows.some((r) => r.some(isSolid))); } });
 test('código de respaldo: ida y vuelta, y rechaza códigos rotos', () => {
   const d = clean({ coins: 77, best: 12, stars: [3, 2], skins: ['menta'], skin: 'menta' }), c = exportCode(d);

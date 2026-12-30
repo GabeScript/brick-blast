@@ -43,6 +43,14 @@
     <div class="scroll panel">
       <button class="btn flat" id="sound"></button>
       <p id="stats"></p>
+      <h3>Cómo se juega</h3>
+      <ul>
+        <li>Arrastra para apuntar y suelta. Cada golpe le quita 1 al número del ladrillo.</li>
+        <li>Después de cada tiro todo baja una fila. Si un ladrillo cruza la línea de abajo, pierdes.</li>
+        <li><b>+1</b> te da una bola más para el resto de la partida.</li>
+        <li><b>Bomba:</b> al romperse, daña a los ladrillos que la rodean.</li>
+        <li><b>Láser azul:</b> cada bola que lo toca golpea toda su fila o columna.</li>
+      </ul>
       <h3>Copia de seguridad</h3>
       <p>El progreso se guarda solo en este teléfono. Copia tu código y guárdalo en Notas para recuperarlo en otro dispositivo.</p>
       <button class="btn main" id="copyCode">Copiar mi código</button>
@@ -53,7 +61,8 @@
   </section>
 
   <section class="screen" id="game" hidden>
-    <div class="hud"><button class="icon" id="pause" aria-label="Pausa">Ⅱ</button><div class="title"><strong id="hudTitle"></strong><small id="hudSub"></small></div><span class="coins"><i></i><b data-coins>0</b></span></div>
+    <div class="hud"><button class="icon" id="pause" aria-label="Pausa"><i class="bars"></i></button><div class="title"><strong id="hudTitle"></strong><small id="hudSub"></small></div><span class="coins"><i></i><b data-coins>0</b></span></div>
+    <div id="bar" role="progressbar" aria-label="Nivel completado" aria-valuemin="0" aria-valuemax="100"><i></i></div>
     <div id="stage"><canvas id="cv"></canvas><p id="help" hidden>Arrastra para apuntar y suelta para lanzar</p></div>
     <div class="tools" id="aimTools">
       <button id="dbl"><strong>×2 bolas</strong><small class="price"><i></i>25</small></button>

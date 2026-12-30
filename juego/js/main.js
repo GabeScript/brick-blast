@@ -78,12 +78,34 @@ function drawHud() {
   if (!game) return;
   const end = game.mode === 'endless';
   $('hudTitle').textContent = end ? `Ola ${game.turn}` : `Nivel ${game.level}`;
-  $('hudSub').textContent = end ? `Récord ${Math.max(save.best, game.turn)}` : `Tiro ${game.turn} · 3★ en ${Math.ceil(levelPar(game.level) * 0.85)}`;
+  $('hudSub').textContent = end ? `Récord ${Math.max(save.best, game.turn)}` : `Tiro ${game.turn} · 3★ hasta el ${Math.ceil(levelPar(game.level) * 0.85)}`;
   const fly = game.phase === 'fly';
   $('aimTools').hidden = fly; $('flyTools').hidden = !fly;
   $('dbl').disabled = game.dbl || save.coins < PRICE.dbl; $('dbl').classList.toggle('on', game.dbl);
   $('zap').disabled = save.coins < PRICE.zap;
+  $('fast').classList.toggle('on', game.speed > 1);
+  $('bar').hidden = end; drawBar();
   $('help').hidden = save.seenHelp || fly;
+}
+
+function drawBar() {
+  if (game.mode !== 'level') return;
+  const p = game.progress();
+  $('bar').firstChild.style.transform = `scaleX(${p})`;
+  $('bar').setAttribute('aria-valuenow', Math.round(p * 100));
+}
+
+// Explica cada objeto especial la primera vez que aparece.
+const TIPS = [
+  ['x', (c) => c.t === 'x', 'Ladrillo bomba', 'Rómpelo y dañará a todos los ladrillos que lo rodean.'],
+  ['laser', (c) => c.t === 'h' || c.t === 'v', 'Láser', 'Pasa las bolas por el círculo azul: cada una golpea toda la fila o columna que marcan las flechas.'],
+];
+function tip() {
+  if (game?.phase !== 'aim' || paused) return;
+  const t = TIPS.find(([k, is]) => !save.seen.includes(k) && game.cells.some(is));
+  if (!t) return;
+  save.seen.push(t[0]); persist();
+  modal(t[2], t[3], [['Entendido', 'main', tip]]);
 }
 
 function modal(title, text, buttons, stars) {
@@ -94,7 +116,7 @@ function modal(title, text, buttons, stars) {
 }
 
 // ---------- Partida ----------
-function start(g) { game = g; aim = null; paused = false; view.reset(); saveRun(); show('game'); view.drop = 1; }
+function start(g) { game = g; aim = null; paused = false; view.reset(); saveRun(); show('game'); view.drop = 1; tip(); }
 function saveRun() { save.runs[game.mode] = game.phase === 'aim' ? game.snapshot() : null; persist(); }
 const resume = (mode) => start(new Game(structuredClone(save.runs[mode])));
 
@@ -112,6 +134,7 @@ function finishTurn(e) {
   saveRun();
   if (game.phase === 'won') win(); else if (game.phase === 'over') lose();
   refresh();
+  tip();
 }
 
 function win() {
@@ -134,6 +157,7 @@ function lose() {
 }
 
 function events() {
+  if (game.events.length) drawBar();
   while (game.events.length) {
     const list = game.events; game.events = [];
     for (const e of list) {
@@ -203,7 +227,7 @@ $('pause').onclick = () => modal('Pausa', 'Tu partida se guarda sola después de
   ['Menú', 'flat', () => show('menu')]]);
 $('dbl').onclick = () => { if (game.phase !== 'aim' || game.dbl || save.coins < PRICE.dbl) return; save.coins -= PRICE.dbl; game.dbl = true; sfx.ball(); saveRun(); refresh(); };
 $('zap').onclick = () => { if (game.phase !== 'aim' || save.coins < PRICE.zap || !game.cells.some(isSolid)) return; save.coins -= PRICE.zap; combo = 0; game.zap(); events(); if (game.phase === 'aim') saveRun(); refresh(); };
-$('fast').onclick = () => { game.speed = 4; };
+$('fast').onclick = () => { game.speed = game.speed > 1 ? 1 : 4; drawHud(); };
 $('recall').onclick = () => game.recall();
 $('sound').onclick = () => { save.sound = !save.sound; setSound(save.sound); unlock(); persist(); refresh(); };
 $('copyCode').onclick = async () => {

@@ -53,6 +53,13 @@ export class Game {
   bricksLeft() { return this.cells.some(isSolid); }
   queuedBricks() { return this.queue.some((row) => row.some(isSolid)); }
 
+  // Parte del nivel ya destruida, de 0 a 1.
+  progress() {
+    this.totalHp ??= buildLevel(this.level).rows.flat().reduce((s, c) => s + (c.max || 0), 0);
+    const left = [...this.cells, ...this.queue.flat()].reduce((s, c) => s + (c.hp || 0), 0);
+    return Math.max(0, Math.min(1, 1 - left / this.totalHp));
+  }
+
   // ---------- Física ----------
   solidAt(x, y) {
     const c0 = Math.max(0, Math.floor((x - R) / CELL)), c1 = Math.min(COLS - 1, Math.floor((x + R) / CELL));
