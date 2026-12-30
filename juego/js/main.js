@@ -323,13 +323,17 @@ document.addEventListener('gesturestart', (e) => e.preventDefault());
 function resize() { if (stage.clientWidth) view.resize(stage.clientWidth, stage.clientHeight); }
 new ResizeObserver(resize).observe(stage);
 
-let last = 0;
+let last = 0, rest = 0;
 function frame(now) {
   requestAnimationFrame(frame);
   const dt = Math.min(0.05, (now - last) / 1000 || 0); last = now;
   if (screen !== 'game' || !game || !view.k) return;
   if (!paused) { game.update(dt); events(); }
-  view.draw(game, dt, aim, skinColor(), save.trail);
+  // En reposo dibuja a unos 30 cuadros por segundo para gastar menos batería.
+  rest += dt;
+  if (!aim && game.phase !== 'fly' && view.still && rest < 0.03) return;
+  const step = Math.min(0.05, rest); rest = 0;
+  view.draw(game, step, aim, skinColor(), save.trail);
 }
 requestAnimationFrame(frame);
 

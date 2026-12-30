@@ -5,6 +5,7 @@ const HEAT = ['#48d1b5', '#93d94e', '#ffd43b', '#ffa133', '#ff6b57', '#ee4f8f'];
 const INK = '#13202b', FONT = 'ui-rounded, "SF Pro Rounded", "Arial Rounded MT Bold", system-ui, sans-serif';
 const calm = matchMedia('(prefers-reduced-motion: reduce)');
 const TAU = Math.PI * 2;
+const RAINBOW = Array.from({ length: 30 }, (_, i) => `hsl(${i * 12} 95% 68%)`);
 const mix = (hex, to, k) => {
   const a = parseInt(hex.slice(1), 16), b = parseInt(to.slice(1), 16);
   return `rgb(${[16, 8, 0].map((s) => Math.round(((a >> s) & 255) * (1 - k) + ((b >> s) & 255) * k)).join()})`;
@@ -63,6 +64,9 @@ export class Renderer {
       this.bits.push({ x, y, vx: Math.cos(a) * v, vy: Math.sin(a) * v - 160, s: 8 + Math.random() * 16, a, w: (Math.random() - 0.5) * 14, life: 0.7, color });
     }
   }
+
+  // Nada se mueve salvo el brillo de los objetos: se puede dibujar más despacio.
+  get still() { return !this.drop && this.shake < 0.05 && !this.bits.length && !this.pops.length && !this.beams.length && !this.pulse.size && !this.banner; }
 
   announce(title, sub) { this.banner = { title, sub, life: 1.7, full: 1.7 }; }
 
@@ -147,7 +151,7 @@ export class Renderer {
       game.preview(aim).forEach(([a, b], i, all) => { x.globalAlpha = 0.9 - 0.7 * i / all.length; x.beginPath(); x.arc(a, b, 5.5, 0, TAU); x.fill(); });
       x.globalAlpha = 1;
     }
-    const hue = (i) => (skin === 'rainbow' ? `hsl(${(i * 24 + this.t * 90) % 360} 95% 68%)` : skin);
+    const hue = (i) => (skin === 'rainbow' ? RAINBOW[(i * 2 + Math.floor(this.t * 7.5)) % 30] : skin);
     // Solo las primeras 60 bolas llevan estela, para que siga fluido.
     if (trail !== 'nada') game.flying.slice(0, 60).forEach((b, i) => {
       const p = b.trail ||= [];
@@ -239,7 +243,7 @@ export class Renderer {
       x.fillStyle = '#6cc8ff'; x.beginPath(); x.roundRect(-52, -104, 104, 40, 20); x.fill();
       x.fillStyle = INK; x.font = `900 28px ${FONT}`; x.fillText(b.shield, 0, -83);
     }
-    if (p) { x.globalAlpha = p * 0.2; x.fillStyle = '#fff'; x.beginPath(); x.roundRect(-146, -94, 292, 188, 34); x.fill(); this.pulse.set(b, Math.max(0, p - dt * 9)); }
+    if (p) { x.globalAlpha = p * 0.2; x.fillStyle = '#fff'; x.beginPath(); x.roundRect(-146, -94, 292, 188, 34); x.fill(); const n = p - dt * 9; if (n > 0) this.pulse.set(b, n); else this.pulse.delete(b); }
     x.restore();
   }
 
