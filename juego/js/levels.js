@@ -56,7 +56,28 @@ const PATTERNS = [
   (r, d) => d % 2 === r % 2 || r % 5 === 0,
 ];
 
+// Primeros niveles hechos a mano: cada uno enseña una sola cosa.
+// Número = vida del ladrillo, x = bomba, y + $ h v como en el resto del juego.
+const FIRST = [
+  // 1: apuntar y romper
+  ['..2.2..', '.3.3.3.', '..2.2..', '.......', '.......'],
+  // 2: un corazón; todo baja y las bolas extra ayudan
+  ['.55.55.', '545+545', '.54445.', '..5+5..', '...5...'],
+  // 3: láseres
+  ['55.$.55', '5.4.4.5', '..5h5..', '5.4.4.5', '55.v.55'],
+  // 4: bombas
+  ['.8.$.8.', '8x8.8x8', '.8.+.8.', '..8x8..', '8.8.8.8', '.8.+.8.'],
+];
+
+function handmade(map, balls) {
+  const cell = (ch, c) => (ch === 'x' ? brick(c, 6, 'x') : ch > '0' && ch <= '9' ? brick(c, +ch) : { c, t: ch });
+  // La fila de abajo del dibujo entra primero.
+  const rows = map.map((line) => [...line].map((ch, c) => (ch === '.' ? null : cell(ch, c))).filter(Boolean)).reverse();
+  return { rows, balls, ref: Math.max(...rows.flat().map((c) => c.max || 0)) };
+}
+
 export function buildLevel(n) {
+  if (n <= FIRST.length) return handmade(FIRST[n - 1], ballsFor(n));
   const rnd = rngFrom(n * 7919 + 13);
   const total = Math.min(6 + Math.floor(n / 3), 18);
   const balls = ballsFor(n);
@@ -137,7 +158,7 @@ export function buildShots(n) {
     if (lasers() < 4) cells[i] = { c, r, t: rnd() < 0.5 ? 'h' : 'v' }; else cells.splice(i, 1);
   }
   // Reparte una vida total fija, sea cual sea el dibujo.
-  const bricks = solid(), each = balls * Math.min(14 + n * 0.08, 20) / bricks.length;
+  const bricks = solid(), each = balls * (n < 10 ? 10 : Math.min(14 + n * 0.08, 20)) / bricks.length;
   for (const c of bricks) c.hp = c.max = Math.max(1, Math.round(each * (0.7 + rnd() * 0.6)));
   return { balls, limit, cells, ref: Math.ceil(each * 1.3) };
 }

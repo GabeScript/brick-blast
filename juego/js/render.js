@@ -65,6 +65,16 @@ export class Renderer {
     }
   }
 
+  // Demostración para quien juega por primera vez: un dedo que apunta de lado a lado.
+  demo(game) {
+    const x = this.cx, a = Math.PI / 2 + 0.55 * Math.sin(this.t * 1.5), d = 330;
+    const px = game.launchX + Math.cos(a) * d, py = LAUNCH_Y - Math.sin(a) * d;
+    x.fillStyle = '#fff4d6';
+    game.preview(a).forEach(([u, v], i, all) => { x.globalAlpha = 0.6 - 0.45 * i / all.length; x.beginPath(); x.arc(u, v, 5.5, 0, TAU); x.fill(); });
+    x.globalAlpha = 0.25; x.beginPath(); x.arc(px, py, 44 + 5 * Math.sin(this.t * 5), 0, TAU); x.fill();
+    x.globalAlpha = 0.9; x.beginPath(); x.arc(px, py, 25, 0, TAU); x.fill(); x.globalAlpha = 1;
+  }
+
   // Nada se mueve salvo el brillo de los objetos: se puede dibujar más despacio.
   get still() { return !this.drop && this.shake < 0.05 && !this.bits.length && !this.pops.length && !this.beams.length && !this.pulse.size && !this.banner; }
 

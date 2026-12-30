@@ -233,6 +233,10 @@ function chooseLevel(n) {
 function finishTurn(e) {
   save.coins += e.coins;
   commitShot();
+  if (game.phase === 'aim' && !game.limit && !save.stars.length && !save.seen.includes('baja')) {
+    save.seen.push('baja');
+    view.announce('Todo baja una fila', 'Que no crucen la línea de abajo');
+  }
   if (game.phase === 'aim' && game.attack) sfx.warn();
   if (game.mode === 'endless') { save.best = Math.max(save.best, game.turn); progress('wave', game.turn);
     const w = game.phase === 'aim' && WAVES[waveKind(game.turn)];
@@ -331,9 +335,11 @@ function frame(now) {
   if (!paused) { game.update(dt); events(); }
   // En reposo dibuja a unos 30 cuadros por segundo para gastar menos batería.
   rest += dt;
-  if (!aim && game.phase !== 'fly' && view.still && rest < 0.03) return;
+  const demo = !save.seenHelp && !aim && !paused && game.phase === 'aim' && !view.drop;
+  if (!aim && !demo && game.phase !== 'fly' && view.still && rest < 0.03) return;
   const step = Math.min(0.05, rest); rest = 0;
   view.draw(game, step, aim, skinColor(), save.trail);
+  if (demo) view.demo(game);
 }
 requestAnimationFrame(frame);
 

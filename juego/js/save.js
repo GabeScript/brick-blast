@@ -25,7 +25,7 @@ export function clean(d) {
     ...shop, up: Math.min(UPGRADE_PRICES.length, int(d.up)),
     sound: d.sound !== false, music: !!d.music, seenHelp: !!d.seenHelp,
     fast: !!d.fast,
-    seen: ['x', 'laser', 'k', 'B', 'tiros', 'ataque'].filter((k) => Array.isArray(d.seen) && d.seen.includes(k)),
+    seen: ['x', 'laser', 'k', 'B', 'tiros', 'ataque', 'baja'].filter((k) => Array.isArray(d.seen) && d.seen.includes(k)),
     daily: cleanDaily(d.daily),
     runs: { endless: validRun(d.runs?.endless) ? d.runs.endless : null, level: validRun(d.runs?.level) ? d.runs.level : null },
   };
@@ -35,7 +35,8 @@ export function load() {
   for (const k of [KEY, BACKUP]) {
     try { const raw = localStorage.getItem(k); if (raw) return clean(JSON.parse(raw)); } catch { /* prueba la copia */ }
   }
-  return clean({});
+  // Quien empieza recibe monedas para probar una ayuda.
+  return clean({ coins: 50 });
 }
 
 export function store(data) {

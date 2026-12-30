@@ -133,6 +133,13 @@ test('cerrar el juego en la derrota conserva la opción de seguir', () => {
   const h = new Game(clean({ runs: { level: JSON.parse(JSON.stringify(g.snapshot())) } }).runs.level); assert.equal(h.phase, 'over'); assert.ok(h.revive()); assert.equal(h.phase, 'aim');
   assert.equal(new Game(JSON.parse(JSON.stringify(h.snapshot()))).phase, 'aim');
 });
+test('los primeros niveles presentan una cosa cada uno', () => {
+  const kinds = (n) => new Set(buildLevel(n).rows.flat().map((c) => c.t));
+  assert.deepEqual([...kinds(1)], ['b']); assert.ok(kinds(2).has('+') && !kinds(2).has('h') && !kinds(2).has('x'));
+  assert.ok(kinds(3).has('h') && !kinds(3).has('x')); assert.ok(kinds(4).has('x') && !kinds(4).has('h'));
+  for (const n of [1, 2, 3, 4]) for (const r of buildLevel(n).rows) for (const c of r) assert.ok('bx+$hv'.includes(c.t) && c.c < 7 && (c.t.match(/[bx]/) ? c.hp > 0 : true));
+  let won = 0; for (let i = 0; i < 60; i++) if (run(() => Game.level(1), 0).phase === 'won') won++; assert.ok(won >= 54, `nivel 1 al azar: ${won}/60`);
+});
 test('los retos siempre tienen láseres y huecos', () => { for (let n = 5; n <= 500; n += 10) { const g = Game.level(n); assert.ok(g.cells.filter((c) => 'hv'.includes(c.t)).length >= 3); assert.ok(g.cells.filter(isSolid).length <= 23); assert.equal(new Set(g.cells.map((c) => c.r * 7 + c.c)).size, g.cells.length); } });
 test('200 niveles válidos y siempre iguales', () => { for (let n = 1; n <= 200; n++) { const l = buildLevel(n); assert.deepEqual(l, buildLevel(n)); assert.ok(l.rows.some((r) => r.some(isSolid))); } });
 test('código de respaldo: ida y vuelta, y rechaza códigos rotos', () => {
