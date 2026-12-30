@@ -270,20 +270,34 @@ function drawHud() {
   const end = game.mode === 'endless';
   $('hudTitle').textContent = end ? `Ola ${game.turn}` : game.boss ? `Nivel ${game.level} · Jefe` : game.slow ? `Nivel ${game.level} · ${pictureFor(game.level)[0]}` : `Nivel ${game.level}`;
   const left = game.limit - game.turn + 1;
-  $('hudSub').textContent = end ? `Récord ${Math.max(save.best, game.turn)}` : game.limit ? (left > 1 ? `Quedan ${left} tiros` : left === 1 ? '¡Último tiro!' : 'Sin tiros') + (game.turn <= game.starGoals[0] ? ` · 3★ hasta el ${game.starGoals[0]}` : '') : `Tiro ${game.turn} · 3★ hasta el ${game.starGoals[0]}`;
+  $('hudSub').textContent = end ? recordText() : game.limit ? (left > 1 ? `Quedan ${left} tiros` : left === 1 ? '¡Último tiro!' : 'Sin tiros') + (game.turn <= game.starGoals[0] ? ` · 3★ hasta el ${game.starGoals[0]}` : '') : `Tiro ${game.turn} · 3★ hasta el ${game.starGoals[0]}`;
   const fly = game.phase === 'fly';
   $('aimTools').hidden = fly; $('flyTools').hidden = !fly;
   $('dbl').disabled = game.dbl || save.coins < PRICE.dbl; $('dbl').classList.toggle('on', game.dbl);
   $('hammer').disabled = save.coins < PRICE.hammer || !game.canZap();
   $('zap').disabled = save.coins < PRICE.zap || !game.canZap();
   $('fast').classList.toggle('on', game.speed > 1);
-  $('bar').hidden = end; drawBar();
+  $('bar').hidden = end && !game.target; $('bar').classList.toggle('gold', end && game.turn > game.target);
+  $('bar').setAttribute('aria-label', end ? 'Camino a tu récord' : 'Nivel completado'); drawBar();
   $('help').hidden = save.seenHelp || fly;
 }
 
+// En Infinito, "target" es el récord que había al empezar la partida.
+function recordText() {
+  const left = game.target + 1 - game.turn;
+  if (!game.target) return 'Tu primera partida';
+  if (left <= 0) return `¡Nuevo récord! Antes: ${game.target}`;
+  return left === 1 ? '¡Una ola más y es récord!' : left <= 5 ? `¡A ${left} olas del récord!` : `Récord ${game.target}`;
+}
+function recordNews() {
+  const { target: t, turn } = game;
+  if (t >= 5 && turn === t + 1) { view.announce('¡Nuevo récord!', `Antes era la ola ${t}. ¡Sigue!`); view.party(); sfx.record(); return true; }
+  if (t >= 15 && turn === t - 4) { view.announce('¡Ya casi!', 'Estás a 5 olas de tu récord'); sfx.wave(); return true; }
+  return false;
+}
+
 function drawBar() {
-  if (game.mode !== 'level') return;
-  const p = game.progress();
+  const p = game.mode === 'level' ? game.progress() : Math.min(1, game.turn / (game.target || 1));
   $('bar').firstChild.style.transform = `scaleX(${p})`;
   $('bar').setAttribute('aria-valuenow', Math.round(p * 100));
 }
@@ -326,8 +340,7 @@ const ATTACK_TEXT = {
   escudo: ['¡Escudo!', 'Rómpelo para volver a dañar al jefe'],
   cura: ['¡Curación!', 'El jefe recuperó vida'],
 };
-let bestBefore = 0;
-function start(g) { game = g; setTense(!!g.boss); dropShot(); dropAim(); setHammer(false); bestBefore = save.best; aim = null; paused = false; view.reset(); saveRun(); show('game'); view.drop = 1; tip(); if (game.phase === 'over') lose(); }
+function start(g) { game = g; setTense(!!g.boss); dropShot(); dropAim(); setHammer(false); if (g.mode === 'endless' && !Number.isInteger(g.target)) g.target = save.best; aim = null; paused = false; view.reset(); saveRun(); show('game'); view.drop = 1; tip(); if (game.phase === 'over') lose(); }
 const canRevive = () => game.phase === 'over' && !game.revived && save.coins >= PRICE.revive;
 function saveRun() { save.runs[game.mode] = game.phase === 'aim' || canRevive() ? game.snapshot() : null; persist(); }
 const newEndless = () => Game.endless(save.up * UPGRADE_BALLS);
@@ -350,7 +363,7 @@ function finishTurn(e) {
   }
   if (game.phase === 'aim' && game.attack) sfx.warn();
   if (game.mode === 'endless') { save.best = Math.max(save.best, game.turn); progress('wave', game.turn);
-    const w = game.phase === 'aim' && WAVES[waveKind(game.turn)];
+    const w = game.phase === 'aim' && !recordNews() && WAVES[waveKind(game.turn)];
     if (w) { view.announce(...w); sfx.wave(); }
   }
   saveRun();
@@ -375,14 +388,14 @@ function win() {
 }
 
 function lose() {
-  const record = game.mode === 'endless' && game.turn > bestBefore;
+  const record = game.mode === 'endless' && game.turn > game.target, short = game.target + 1 - game.turn;
   if (record) { sfx.record(); view.party(); } else sfx.lose();
   const again = () => start(game.mode === 'endless' ? newEndless() : Game.level(game.level));
   const b = [['Intentar de nuevo', 'alt', again], ['Menú', 'flat', () => { save.runs[game.mode] = null; persist(); show('menu'); }]];
   if (canRevive()) b.unshift([`${game.limit ? '3 tiros más' : 'Seguir'} por ${PRICE.revive} monedas`, 'main', () => {
     save.coins -= PRICE.revive; game.revive(); view.drop = 0; events(); commitShot(); saveRun(); refresh();
   }]);
-  modal(record ? '¡Nuevo récord!' : game.limit ? 'Sin tiros' : 'Llegaron abajo', game.mode === 'endless' ? (record ? `Aguantaste hasta la ola ${game.turn}.${bestBefore ? `\nAntes tu récord era la ola ${bestBefore}.` : ''}` : `Aguantaste hasta la ola ${game.turn}.\nTu récord es la ola ${save.best}.`) : game.limit ? `Destruiste el ${Math.round(game.progress() * 100)} % del nivel. Busca tiros que pasen por los láseres o rompan bombas.` : game.boss ? `Al jefe le quedaban ${game.boss.hp} puntos. Cuela las bolas por los lados para que reboten encima de él.` : `El nivel ${game.level} se resiste. Prueba a meter las bolas por un hueco para que reboten arriba.`, b);
+  modal(record ? '¡Nuevo récord!' : game.limit ? 'Sin tiros' : 'Llegaron abajo', game.mode === 'endless' ? (record ? `Aguantaste hasta la ola ${game.turn}.${game.target ? `\nAntes tu récord era la ola ${game.target}.` : ''}` : `Aguantaste hasta la ola ${game.turn}.\n${short <= 10 ? `¡Te ${short === 1 ? 'faltó 1 ola' : `faltaron ${short} olas`} para el récord!` : `Tu récord es la ola ${save.best}.`}`) : game.limit ? `Destruiste el ${Math.round(game.progress() * 100)} % del nivel. Busca tiros que pasen por los láseres o rompan bombas.` : game.boss ? `Al jefe le quedaban ${game.boss.hp} puntos. Cuela las bolas por los lados para que reboten encima de él.` : `El nivel ${game.level} se resiste. Prueba a meter las bolas por un hueco para que reboten arriba.`, b);
 }
 
 function events() {

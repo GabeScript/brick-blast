@@ -186,6 +186,11 @@ test('código corto: conserva todo, cabe en poco y se lee dentro de un mensaje',
 test('los códigos antiguos siguen sirviendo', () => {
   const r = importCode(OLD_CODE); assert.equal(r.coins, 640); assert.equal(r.stars.length, 30); assert.deepEqual(r.themes, ['noche', 'fiesta', 'selva']); assert.equal(r.theme, 'selva');
 });
+test('infinito recuerda el récord que había al empezar', () => {
+  const g = Game.endless(0); g.target = 12;
+  assert.equal(new Game(g.snapshot()).target, 12);
+  assert.equal(clean({ best: 14, runs: { endless: g.snapshot() } }).runs.endless.target, 12);
+});
 test('los retos siempre tienen láseres y huecos', () => { for (let n = 5; n <= 500; n += 10) { const g = Game.level(n); assert.ok(g.cells.filter((c) => 'hv'.includes(c.t)).length >= 3); assert.ok(g.cells.filter(isSolid).length <= 23); assert.equal(new Set(g.cells.map((c) => c.r * 7 + c.c)).size, g.cells.length); } });
 test('200 niveles válidos y siempre iguales', () => { for (let n = 1; n <= 200; n++) { const l = buildLevel(n); assert.deepEqual(l, buildLevel(n)); assert.ok(l.rows.some((r) => r.some(isSolid))); } });
 test('código de respaldo: ida y vuelta, y rechaza códigos rotos', () => {

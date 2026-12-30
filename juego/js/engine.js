@@ -73,8 +73,8 @@ export class Game {
 
   // Solo se guarda entre tiros, cuando el tablero está quieto.
   snapshot() {
-    const { mode, level, turn, balls, launchX, ref, revived, dbl, totalHp, goals, limit, slow, made } = this;
-    return JSON.parse(JSON.stringify({ mode, level, turn, balls, launchX, ref, revived, dbl, totalHp, goals, limit, slow, made, over: this.phase === 'over' || undefined, cells: this.cells, queue: this.queue }));
+    const { mode, level, turn, balls, launchX, ref, revived, dbl, totalHp, goals, limit, slow, made, target } = this;
+    return JSON.parse(JSON.stringify({ mode, level, turn, balls, launchX, ref, revived, dbl, totalHp, goals, limit, slow, made, target, over: this.phase === 'over' || undefined, cells: this.cells, queue: this.queue }));
   }
 
   index() {

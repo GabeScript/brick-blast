@@ -89,6 +89,7 @@ textarea{width:100%;padding:12px;border-radius:14px;border:2px solid var(--line)
 .hud .coins{min-width:48px;justify-content:flex-end}
 .bars{display:block;width:16px;height:18px;margin:auto;border:solid var(--cream);border-width:0 5px}
 #bar{height:8px;margin:8px 14px 0;border-radius:4px;background:var(--bg2);overflow:hidden;flex:none}
+#bar.gold i{background:var(--sun)}
 #bar i{display:block;height:100%;width:100%;border-radius:4px;background:var(--mint);transform-origin:0 50%;transform:scaleX(0);transition:transform .2s}
 .panel ul{padding-left:20px;color:var(--soft);font-size:15px;display:grid;gap:8px}.panel li b{color:var(--cream)}
 #stage{flex:1;min-height:0;position:relative;display:grid;place-items:center;touch-action:none;margin:6px 0}
