@@ -22,11 +22,12 @@ function persist() {
 
 // ---------- Pantallas ----------
 let toastT;
-function toast(text) { $('toast').textContent = text; $('toast').classList.add('on'); clearTimeout(toastT); toastT = setTimeout(() => $('toast').classList.remove('on'), 2400); }
+function toast(text, top) { $('toast').classList.toggle('top', !!top); $('toast').style.top = top ? `${top}px` : ''; $('toast').textContent = text; $('toast').classList.add('on'); clearTimeout(toastT); toastT = setTimeout(() => $('toast').classList.remove('on'), 2400); }
 
 function show(name) {
   if (name === 'menu' && updateReady) return location.reload();
   screen = name;
+  if (name !== 'game') news = [];
   for (const s of document.querySelectorAll('.screen')) s.hidden = s.id !== name;
   $('modal').hidden = true;
   refresh();
@@ -191,18 +192,30 @@ function commitShot() {
 }
 // Avisa cuando se alcanza un logro nuevo durante el juego.
 let achKnown = new Set(readyAch(save).map((a) => a.id + a.tier));
+// Misiones y logros esperan su turno: nunca salen a la vez que otro aviso ni tapan el lanzador.
+let news = [];
+const newsText = () => (news.length > 1 ? `¡${news.length} premios nuevos! Te esperan en Misiones` : `${news[0]} Tu premio está en Misiones`);
+function flushNews() {
+  if (!news.length || paused || screen !== 'game' || game.phase !== 'aim' || view.banner || $('toast').classList.contains('on')) return;
+  toast(newsText(), $('cv').getBoundingClientRect().top - $('toast').offsetParent.getBoundingClientRect().top + 4);
+  sfx.mission(); news = [];
+}
+function modalNews() {
+  if (!news.length || $('modal').hidden) return;
+  $('mNews').textContent = newsText(); $('mNews').hidden = false; news = [];
+}
 function checkAch() {
   for (const a of readyAch(save)) {
     if (achKnown.has(a.id + a.tier)) continue;
     achKnown.add(a.id + a.tier);
-    sfx.mission(); toast(`Logro: ${a.name}. Recoge tu premio en Misiones`);
+    news.push(`¡Logro: ${a.name}!`);
   }
 }
 function dropShot() { shotLog = []; broken = 0; }
 
 function progress(kind, n) {
   roll(save.daily);
-  if (track(save.daily, kind, n).length) { sfx.mission(); toast('¡Misión cumplida! Recoge tu premio en Misiones'); }
+  for (const _ of track(save.daily, kind, n)) news.push('¡Misión cumplida!');
 }
 
 let tab = 0;
@@ -321,7 +334,7 @@ function tip() {
 }
 
 function modal(title, text, buttons, stars) {
-  $('mPic').hidden = true;
+  $('mPic').hidden = $('mNews').hidden = true;
   $('mTitle').textContent = title; $('mText').textContent = text;
   $('mStars').hidden = !stars; if (stars) $('mStars').replaceChildren(...[1, 2, 3].map((i) => el(i <= stars ? 'b' : 'span', { textContent: '★' })));
   $('mBtns').replaceChildren(...buttons.map(([label, cls, fn]) => el('button', { className: `btn ${cls}`, textContent: label, onclick: () => { $('modal').hidden = true; paused = false; sfx.tap(); fn(); } })));
@@ -369,6 +382,7 @@ function finishTurn(e) {
   saveRun();
   checkAch();
   if (game.phase === 'won') win(); else if (game.phase === 'over') lose();
+  modalNews();
   refresh();
   tip();
 }
@@ -384,7 +398,8 @@ function win() {
     if (screen === 'game' && game === g && g.slow) {
       paintPicture($('mPic'), pictureFor(n), true); $('mPic').hidden = false;
       if (!old && n <= pictureLevel(PICTURES.length - 1)) $('mText').textContent += `\n${pictureFor(n)[0]} ya está en tu álbum: ${collected(save)} de ${PICTURES.length}.`;
-    } }, 700);
+    }
+    if (screen === 'game' && game === g) modalNews(); }, 700);
 }
 
 function lose() {
@@ -470,6 +485,7 @@ new ResizeObserver(resize).observe(stage);
 
 let last = 0, rest = 0;
 function frame(now) {
+  flushNews();
   requestAnimationFrame(frame);
   const dt = Math.min(0.05, (now - last) / 1000 || 0); last = now;
   if (screen !== 'game' || !game || !view.k) return;
