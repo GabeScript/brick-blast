@@ -128,6 +128,11 @@ test('fondos: completos, los gratis ya son tuyos y no se pierden los comprados',
   for (const t of themes) for (const k of ['name', 'bg', 'bg2', 'line', 'board']) assert.ok(t[k], `${t.id} ${k}`);
   const s = clean({ themes: ['noche', 'vino'], theme: 'vino' }); assert.equal(s.theme, 'vino'); assert.deepEqual(s.themes, ['noche', 'vino', 'fiesta']); assert.ok(take(s, 2, 'fiesta')); assert.equal(s.coins, 0);
 });
+test('cerrar el juego en la derrota conserva la opción de seguir', () => {
+  const g = solo([b(0, 8, 50), b(5, 2, 50)]); play(g, 1.2); assert.equal(g.phase, 'over');
+  const h = new Game(clean({ runs: { level: JSON.parse(JSON.stringify(g.snapshot())) } }).runs.level); assert.equal(h.phase, 'over'); assert.ok(h.revive()); assert.equal(h.phase, 'aim');
+  assert.equal(new Game(JSON.parse(JSON.stringify(h.snapshot()))).phase, 'aim');
+});
 test('los retos siempre tienen láseres y huecos', () => { for (let n = 5; n <= 500; n += 10) { const g = Game.level(n); assert.ok(g.cells.filter((c) => 'hv'.includes(c.t)).length >= 3); assert.ok(g.cells.filter(isSolid).length <= 23); assert.equal(new Set(g.cells.map((c) => c.r * 7 + c.c)).size, g.cells.length); } });
 test('200 niveles válidos y siempre iguales', () => { for (let n = 1; n <= 200; n++) { const l = buildLevel(n); assert.deepEqual(l, buildLevel(n)); assert.ok(l.rows.some((r) => r.some(isSolid))); } });
 test('código de respaldo: ida y vuelta, y rechaza códigos rotos', () => {

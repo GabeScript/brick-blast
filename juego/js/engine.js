@@ -19,7 +19,9 @@ const BOSS_ROW = 3, ATTACK_STOP = 0.13, HEAL = 0.12, SHIELD = 1.2;
 export class Game {
   constructor(state) {
     Object.assign(this, state);
-    this.phase = 'aim';
+    // 'over' guardado: se cerró el juego en la ventana de derrota.
+    this.phase = this.over ? 'over' : 'aim';
+    delete this.over;
     this.events = [];
     this.flying = [];
     this.toFire = 0;
@@ -66,7 +68,7 @@ export class Game {
   // Solo se guarda entre tiros, cuando el tablero está quieto.
   snapshot() {
     const { mode, level, turn, balls, launchX, ref, revived, dbl, totalHp, goals, limit, made } = this;
-    return JSON.parse(JSON.stringify({ mode, level, turn, balls, launchX, ref, revived, dbl, totalHp, goals, limit, made, cells: this.cells, queue: this.queue }));
+    return JSON.parse(JSON.stringify({ mode, level, turn, balls, launchX, ref, revived, dbl, totalHp, goals, limit, made, over: this.phase === 'over' || undefined, cells: this.cells, queue: this.queue }));
   }
 
   index() {
