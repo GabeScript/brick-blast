@@ -13,10 +13,10 @@ function validRun(r) {
 
 export function clean(d) {
   d = d && typeof d === 'object' ? d : {};
-  // Lo comprado de cada estante; el primer artículo siempre es gratis.
+  // Lo comprado de cada estante; lo que cuesta 0 ya es tuyo.
   const shop = {};
   for (const [own, use, items] of SHELVES) {
-    shop[own] = items.map((i) => i.id).filter((id, n) => n === 0 || (Array.isArray(d[own]) && d[own].includes(id)));
+    shop[own] = items.filter((i) => !i.price || (Array.isArray(d[own]) && d[own].includes(i.id))).map((i) => i.id);
     shop[use] = shop[own].includes(d[use]) ? d[use] : items[0].id;
   }
   return {

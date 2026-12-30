@@ -82,13 +82,22 @@ function drawDaily() {
     el('p', { textContent: 'Las misiones cambian cada día. Recoge los premios antes de medianoche.' }));
 }
 
+// Lo logrado en un tiro cuenta al terminarlo: si sales a mitad, el tiro se repite y no suma dos veces.
+let shotLog = [], broken = 0;
+function commitShot() {
+  save.broken += broken;
+  for (const [k, n] of shotLog) progress(k, n);
+  dropShot();
+}
+function dropShot() { shotLog = []; broken = 0; }
+
 function progress(kind, n) {
   roll(save.daily);
   if (track(save.daily, kind, n).length) toast('¡Misión cumplida! Recoge tu premio en Misiones');
 }
 
 let tab = 0;
-const TABS = ['Bolas', 'Estelas', 'Tableros', 'Mejoras'];
+const TABS = ['Bolas', 'Estelas', 'Fondos', 'Mejoras'];
 const RAINBOW = 'conic-gradient(#ff6b57,#ffd43b,#48d1b5,#6cc8ff,#ff8ad8,#ff6b57)';
 const skinColor = () => SKINS.find((s) => s.id === save.skin).color;
 const priceTag = (n) => el('span', { className: 'price' }, el('i'), String(n));
@@ -97,7 +106,7 @@ function sample(item) {
   if (tab === 0) { const e = el('span', { className: 'dot' }); e.style.background = item.color === 'rainbow' ? RAINBOW : item.color; return e; }
   if (tab === 2) {
     const e = el('span', { className: 'swatch' }, ...['#48d1b5', '#ffd43b', '#ff6b57'].map((c) => { const i = el('i'); i.style.background = c; return i; }));
-    e.style.background = item.board; e.style.borderColor = item.line; return e;
+    e.style.backgroundColor = item.board; if (item.art) e.style.backgroundImage = item.art; e.style.borderColor = item.line; return e;
   }
   const c = el('canvas', { width: 260, height: 112 }), x = c.getContext('2d'), color = skinColor() === 'rainbow' ? '#ff8ad8' : skinColor();
   const pts = Array.from({ length: 9 }, (_, i) => [40 + i * 21, 90 - i * 8]);
@@ -141,6 +150,9 @@ function drawShop() {
 function applyTheme() {
   const t = THEMES.find((x) => x.id === save.theme);
   for (const k of ['bg', 'bg2', 'line', 'board']) document.documentElement.style.setProperty(`--${k}`, t[k]);
+  document.documentElement.style.setProperty('--soft', t.soft || '#a9bfcc');
+  document.documentElement.style.setProperty('--art', t.art || 'none');
+  document.body.classList.toggle('art', !!t.art);
   document.querySelector('meta[name=theme-color]').content = t.bg;
 }
 
@@ -203,7 +215,7 @@ const ATTACK_TEXT = {
   cura: ['¡Curación!', 'El jefe recuperó vida'],
 };
 let bestBefore = 0;
-function start(g) { game = g; bestBefore = save.best; aim = null; paused = false; view.reset(); saveRun(); show('game'); view.drop = 1; tip(); }
+function start(g) { game = g; dropShot(); dropAim(); bestBefore = save.best; aim = null; paused = false; view.reset(); saveRun(); show('game'); view.drop = 1; tip(); }
 function saveRun() { save.runs[game.mode] = game.phase === 'aim' ? game.snapshot() : null; persist(); }
 const newEndless = () => Game.endless(save.up * UPGRADE_BALLS);
 const resume = (mode) => start(new Game(structuredClone(save.runs[mode])));
@@ -218,6 +230,7 @@ function chooseLevel(n) {
 
 function finishTurn(e) {
   save.coins += e.coins;
+  commitShot();
   if (game.mode === 'endless') { save.best = Math.max(save.best, game.turn); progress('wave', game.turn);
     const w = game.phase === 'aim' && WAVES[waveKind(game.turn)];
     if (w) view.announce(...w);
@@ -244,7 +257,7 @@ function lose() {
   const again = () => start(game.mode === 'endless' ? newEndless() : Game.level(game.level));
   const b = [['Intentar de nuevo', 'alt', again], ['Menú', 'flat', () => show('menu')]];
   if (!game.revived && save.coins >= PRICE.revive) b.unshift([`${game.limit ? '3 tiros más' : 'Seguir'} por ${PRICE.revive} monedas`, 'main', () => {
-    save.coins -= PRICE.revive; game.revive(); view.drop = 0; events(); saveRun(); refresh();
+    save.coins -= PRICE.revive; game.revive(); view.drop = 0; events(); commitShot(); saveRun(); refresh();
   }]);
   modal(record ? '¡Nuevo récord!' : game.limit ? 'Sin tiros' : 'Llegaron abajo', game.mode === 'endless' ? (record ? `Aguantaste hasta la ola ${game.turn}.${bestBefore ? `\nAntes tu récord era la ola ${bestBefore}.` : ''}` : `Aguantaste hasta la ola ${game.turn}.\nTu récord es la ola ${save.best}.`) : game.limit ? `Destruiste el ${Math.round(game.progress() * 100)} % del nivel. Busca tiros que pasen por los láseres o rompan bombas.` : game.boss ? `Al jefe le quedaban ${game.boss.hp} puntos. Cuela las bolas por los lados para que reboten encima de él.` : `El nivel ${game.level} se resiste. Prueba a meter las bolas por un hueco para que reboten arriba.`, b);
 }
@@ -255,7 +268,7 @@ function events() {
     const list = game.events; game.events = [];
     for (const e of list) {
       if (e.type === 'hit') { view.hit(e.cell); sfx.hit(view.heat(e.cell, game.ref)); }
-      else if (e.type === 'break') { view.burst(e.cell, game.ref); view.bump(2); sfx.break(combo++); save.broken++; progress('broken'); progress('combo', combo); if (combo % 10 === 0) view.pop(e.cell, `¡${combo} seguidos!`); }
+      else if (e.type === 'break') { view.burst(e.cell, game.ref); view.bump(2); sfx.break(combo++); broken++; shotLog.push(['broken', 1], ['combo', combo]); if (combo % 10 === 0) view.pop(e.cell, `¡${combo} seguidos!`); }
       else if (e.type === 'boom') { view.burst(e.cell, game.ref, 24); view.bump(12); sfx.boom(); }
       else if (e.type === 'laser') { view.beam(e.cell); sfx.laser(); }
       else if (e.type === 'zap') { view.beam({ t: 'h', r: e.row, c: 0 }); view.bump(8); sfx.boom(); }
@@ -264,8 +277,8 @@ function events() {
       else if (e.type === 'attack') { view.announce(...ATTACK_TEXT[e.kind]); view.bump(10); sfx.boom(); }
       else if (e.type === 'bossdown') { view.burst(e.cell, game.ref, 70); view.bump(14); sfx.boom(); }
       else if (e.type === 'chest') { view.pop(e.cell, `+${CHEST_COINS} monedas`, '#ffc53d'); view.burst(e.cell, game.ref, 24); view.bump(8); sfx.coin(); }
-      else if (e.type === 'coin') { progress('items'); view.pop(e.cell, '+1', '#ffc53d'); sfx.coin(); }
-      else if (e.type === 'ball') { progress('items'); view.pop(e.cell, '+1 bola'); sfx.ball(); }
+      else if (e.type === 'coin') { shotLog.push(['items', 1]); view.pop(e.cell, '+1', '#ffc53d'); sfx.coin(); }
+      else if (e.type === 'ball') { shotLog.push(['items', 1]); view.pop(e.cell, '+1 bola'); sfx.ball(); }
       else if (e.type === 'shift') view.drop = e.rows;
       else if (e.type === 'turn') finishTurn(e);
     }
@@ -286,11 +299,13 @@ function point(ev) {
   $('cancel').hidden = aim !== null || !tracker.list.some((s) => s.angle !== null);
   if (!$('cancel').hidden) $('help').hidden = true;
 }
-stage.addEventListener('pointerdown', (ev) => {
+function grab(ev) {
   if (finger !== null || paused || game?.phase !== 'aim') return;
   tracker.reset(); finger = ev.pointerId; stage.setPointerCapture(finger); point(ev);
-});
-stage.addEventListener('pointermove', (ev) => { if (ev.pointerId === finger) point(ev); });
+}
+stage.addEventListener('pointerdown', grab);
+// Si el dedo ya estaba apoyado cuando terminó el tiro anterior, empieza a apuntar al moverlo.
+stage.addEventListener('pointermove', (ev) => { if (ev.pointerId === finger) point(ev); else if (ev.buttons) grab(ev); });
 stage.addEventListener('pointerup', (ev) => {
   if (ev.pointerId !== finger) return;
   const a = tracker.release(ev.timeStamp); dropAim();
@@ -330,7 +345,7 @@ $('pause').onclick = () => modal('Pausa', 'Tu partida se guarda sola después de
   ['Empezar de nuevo', 'flat', () => start(game.mode === 'endless' ? newEndless() : Game.level(game.level))],
   ['Menú', 'flat', () => show('menu')]]);
 $('dbl').onclick = () => { if (game.phase !== 'aim' || game.dbl || save.coins < PRICE.dbl) return; save.coins -= PRICE.dbl; game.dbl = true; sfx.ball(); saveRun(); refresh(); };
-$('zap').onclick = () => { if (game.phase !== 'aim' || save.coins < PRICE.zap || !game.canZap()) return; save.coins -= PRICE.zap; combo = 0; save.coins += game.zap(); events(); if (game.phase === 'aim') saveRun(); refresh(); };
+$('zap').onclick = () => { if (game.phase !== 'aim' || save.coins < PRICE.zap || !game.canZap()) return; save.coins -= PRICE.zap; combo = 0; save.coins += game.zap(); events(); commitShot(); if (game.phase === 'aim') saveRun(); refresh(); };
 $('fast').onclick = () => { save.fast = !save.fast; game.speed = save.fast ? 4 : 1; persist(); drawHud(); };
 $('recall').onclick = () => game.recall();
 $('sound').onclick = () => { save.sound = !save.sound; setSound(save.sound); unlock(); persist(); refresh(); };

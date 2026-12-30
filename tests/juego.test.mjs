@@ -123,6 +123,11 @@ test('ataques del jefe: anunciados cada 3 tiros y evitables', () => {
   g = at(30); assert.ok(g.boss.hp > 300 && g.boss.hp <= g.boss.max); assert.equal(at(30, true).boss.hp, 300 - g.attackNeed);
   g = at(20); const s = g.boss.shield; assert.ok(s > 0); g = new Game(clean({ runs: { level: g.snapshot() } }).runs.level); assert.equal(g.boss.shield, s); g.damage(g.boss, 1); assert.equal(g.boss.shield, s - 1); assert.equal(g.boss.hp, 300);
 });
+test('fondos: completos, los gratis ya son tuyos y no se pierden los comprados', () => {
+  const themes = SHELVES[2][2]; assert.equal(new Set(themes.map((t) => t.id)).size, themes.length);
+  for (const t of themes) for (const k of ['name', 'bg', 'bg2', 'line', 'board']) assert.ok(t[k], `${t.id} ${k}`);
+  const s = clean({ themes: ['noche', 'vino'], theme: 'vino' }); assert.equal(s.theme, 'vino'); assert.deepEqual(s.themes, ['noche', 'vino', 'fiesta']); assert.ok(take(s, 2, 'fiesta')); assert.equal(s.coins, 0);
+});
 test('los retos siempre tienen láseres y huecos', () => { for (let n = 5; n <= 500; n += 10) { const g = Game.level(n); assert.ok(g.cells.filter((c) => 'hv'.includes(c.t)).length >= 3); assert.ok(g.cells.filter(isSolid).length <= 23); assert.equal(new Set(g.cells.map((c) => c.r * 7 + c.c)).size, g.cells.length); } });
 test('200 niveles válidos y siempre iguales', () => { for (let n = 1; n <= 200; n++) { const l = buildLevel(n); assert.deepEqual(l, buildLevel(n)); assert.ok(l.rows.some((r) => r.some(isSolid))); } });
 test('código de respaldo: ida y vuelta, y rechaza códigos rotos', () => {
