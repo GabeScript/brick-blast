@@ -6,6 +6,7 @@ import { buildLevel, endlessRow, waveKind } from '../juego/js/levels.js';
 import { clean, exportCode, importCode } from '../juego/js/save.js';
 import { cleanDaily, roll, missions, track, claim, claimGift, dayOf } from '../juego/js/daily.js';
 import { AimTracker } from '../juego/js/aim.js';
+import { take, upgrade, SHELVES } from '../juego/js/shop.js';
 import { play, run } from './bot.mjs';
 
 const solo = (cells, extra = {}) => new Game({ mode: 'level', level: 1, turn: 1, balls: 1, launchX: 350, cells, queue: [], ref: 5, revived: false, dbl: false, ...extra });
@@ -79,6 +80,19 @@ test('lanzar muchas bolas no tarda más de 2 segundos y salen todas', () => {
   const g = solo([b(0, 1, 9999)], { balls: 300 }); g.shoot(1.2); let n = 0; while (g.toFire) { g.step(); n++; } assert.ok(n <= 2.1 * 240, String(n)); assert.equal(g.flying.length, 300);
 });
 test('una partida con cofre se guarda y se recupera', () => { const s = solo([b(3, 3, 9, 'k')], { mode: 'endless' }).snapshot(); assert.ok(clean({ runs: { endless: s } }).runs.endless); });
+test('tienda: cobra una vez, no fía y se conserva al guardar', () => {
+  const s = clean({ coins: 160 });
+  assert.equal(take(s, 1, 'cometa'), false); assert.equal(s.trail, 'nada');
+  assert.ok(take(s, 1, 'linea')); assert.equal(s.coins, 10); assert.ok(take(s, 1, 'nada')); assert.ok(take(s, 1, 'linea')); assert.equal(s.coins, 10);
+  assert.equal(take(s, 2, 'inventado'), false);
+  const r = importCode(exportCode(s)); assert.equal(r.trail, 'linea'); assert.deepEqual(r.trails, ['nada', 'linea']); assert.equal(r.theme, 'noche');
+  for (const [, , items] of SHELVES) assert.equal(items[0].price, 0);
+});
+test('mejora: cinco niveles, luego se detiene, y da bolas en Infinito', () => {
+  const s = clean({ coins: 1600 }); let n = 0; while (upgrade(s)) n++;
+  assert.equal(n, 5); assert.equal(s.coins, 100); assert.equal(importCode(exportCode(s)).up, 5); assert.equal(clean({ up: 99 }).up, 5);
+  assert.equal(Game.endless(10).balls, 20); assert.equal(Game.endless().balls, 10);
+});
 test('200 niveles válidos y siempre iguales', () => { for (let n = 1; n <= 200; n++) { const l = buildLevel(n); assert.deepEqual(l, buildLevel(n)); assert.ok(l.rows.some((r) => r.some(isSolid))); } });
 test('código de respaldo: ida y vuelta, y rechaza códigos rotos', () => {
   const d = clean({ coins: 77, best: 12, stars: [3, 2], skins: ['menta'], skin: 'menta' }), c = exportCode(d);

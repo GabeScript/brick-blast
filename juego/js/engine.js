@@ -26,8 +26,8 @@ export class Game {
     this.index();
   }
 
-  static endless() {
-    const g = new Game({ mode: 'endless', level: 0, turn: 1, balls: 10, launchX: W / 2, cells: [], queue: [], ref: 4, revived: false, dbl: false });
+  static endless(extraBalls = 0) {
+    const g = new Game({ mode: 'endless', level: 0, turn: 1, balls: 10 + extraBalls, launchX: W / 2, cells: [], queue: [], ref: 4, revived: false, dbl: false });
     for (let i = 0; i < 3; i++) g.shiftRows();
     g.events = [];
     return g;

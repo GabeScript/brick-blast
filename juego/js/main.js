@@ -1,6 +1,7 @@
 import { Game, CHEST_COINS, W, LAUNCH_Y, MIN_ANGLE, isSolid } from './engine.js';
 import { starsFor, levelPar, waveKind } from './levels.js';
-import { load, store, exportCode, importCode, SKINS } from './save.js';
+import { load, store, exportCode, importCode } from './save.js';
+import { SKINS, THEMES, SHELVES, UPGRADE_PRICES, UPGRADE_BALLS, take, upgrade } from './shop.js';
 import { roll, missions, track, claim, gift, claimGift, pending } from './daily.js';
 import { AimTracker } from './aim.js';
 import { Renderer } from './render.js';
@@ -85,20 +86,61 @@ function progress(kind, n) {
   if (track(save.daily, kind, n).length) toast('¡Misión cumplida! Recoge tu premio en Misiones');
 }
 
+let tab = 0;
+const TABS = ['Bolas', 'Estelas', 'Tableros', 'Mejoras'];
+const RAINBOW = 'conic-gradient(#ff6b57,#ffd43b,#48d1b5,#6cc8ff,#ff8ad8,#ff6b57)';
+const skinColor = () => SKINS.find((s) => s.id === save.skin).color;
+const priceTag = (n) => el('span', { className: 'price' }, el('i'), String(n));
+
+function sample(item) {
+  if (tab === 0) { const e = el('span', { className: 'dot' }); e.style.background = item.color === 'rainbow' ? RAINBOW : item.color; return e; }
+  if (tab === 2) {
+    const e = el('span', { className: 'swatch' }, ...['#48d1b5', '#ffd43b', '#ff6b57'].map((c) => { const i = el('i'); i.style.background = c; return i; }));
+    e.style.background = item.board; e.style.borderColor = item.line; return e;
+  }
+  const c = el('canvas', { width: 260, height: 112 }), x = c.getContext('2d'), color = skinColor() === 'rainbow' ? '#ff8ad8' : skinColor();
+  const pts = Array.from({ length: 9 }, (_, i) => [40 + i * 21, 90 - i * 8]);
+  Renderer.trail(x, item.id, pts, color);
+  x.fillStyle = color; x.beginPath(); x.arc(...pts[8], 13, 0, 7); x.fill();
+  return c;
+}
+
+function buy(name, price, pay) {
+  if (save.coins < price) return toast(`Te faltan ${price - save.coins} monedas`);
+  modal(`¿Comprar ${name}?`, `Cuesta ${price} monedas. Te quedarán ${save.coins - price}.`, [
+    ['Comprar', 'main', () => { if (pay()) { sfx.win(); persist(); applyTheme(); refresh(); } }], ['Cancelar', 'flat', () => {}]]);
+}
+
 function drawShop() {
-  $('skinGrid').replaceChildren(...SKINS.map((s) => {
-    const own = save.skins.includes(s.id), on = save.skin === s.id;
-    const dot = el('span', { className: 'dot' });
-    dot.style.background = s.color === 'rainbow' ? 'conic-gradient(#ff6b57,#ffd43b,#48d1b5,#6cc8ff,#ff8ad8,#ff6b57)' : s.color;
-    const info = own ? el('small', { textContent: on ? 'En uso' : 'Usar' }) : el('small', {}, el('span', { className: 'price' }, el('i'), String(s.price)));
-    return el('button', { className: on ? 'on' : '', onclick: () => {
-      if (!own) {
-        if (save.coins < s.price) return toast(`Te faltan ${s.price - save.coins} monedas`);
-        save.coins -= s.price; save.skins.push(s.id); sfx.coin();
-      } else sfx.tap();
-      save.skin = s.id; persist(); refresh();
-    } }, dot, s.name, info);
+  $('tabs').replaceChildren(...TABS.map((t, i) => {
+    const b = el('button', { textContent: t, className: i === tab ? 'on' : '', onclick: () => { tab = i; sfx.tap(); refresh(); $('skinGrid').scrollTop = 0; } });
+    b.setAttribute('aria-pressed', i === tab);
+    return b;
   }));
+  if (tab === 3) {
+    const price = UPGRADE_PRICES[save.up], full = price === undefined;
+    const b = el('button', { className: 'btn main', disabled: full, onclick: () => buy('la mejora', price, () => upgrade(save)) }, full ? 'Al máximo' : priceTag(price));
+    const bar = el('i'); bar.style.width = `${save.up / UPGRADE_PRICES.length * 100}%`;
+    const start = 10 + save.up * UPGRADE_BALLS;
+    return $('skinGrid').replaceChildren(el('div', { className: 'task' },
+      el('div', {}, el('strong', { textContent: 'Bolas de salida' }), el('small', { textContent: full ? `Empiezas Infinito con ${start} bolas.` : `Empiezas Infinito con ${start} bolas. Con la mejora, ${start + UPGRADE_BALLS}.` })), b,
+      el('div', { className: 'track' }, bar)));
+  }
+  const [own, use, items] = SHELVES[tab];
+  $('skinGrid').replaceChildren(...items.map((s) => {
+    const has = save[own].includes(s.id), on = save[use] === s.id;
+    const info = el('small', {}, has ? (on ? 'En uso' : 'Usar') : priceTag(s.price));
+    return el('button', { className: on ? 'on' : '', onclick: () => {
+      if (!has) return buy(s.name, s.price, () => take(save, tab, s.id));
+      take(save, tab, s.id); sfx.tap(); persist(); applyTheme(); refresh();
+    } }, sample(s), s.name, info);
+  }));
+}
+
+function applyTheme() {
+  const t = THEMES.find((x) => x.id === save.theme);
+  for (const k of ['bg', 'bg2', 'line', 'board']) document.documentElement.style.setProperty(`--${k}`, t[k]);
+  document.querySelector('meta[name=theme-color]').content = t.bg;
 }
 
 function drawHud() {
@@ -153,6 +195,7 @@ const WAVES = {
 let bestBefore = 0;
 function start(g) { game = g; bestBefore = save.best; aim = null; paused = false; view.reset(); saveRun(); show('game'); view.drop = 1; tip(); }
 function saveRun() { save.runs[game.mode] = game.phase === 'aim' ? game.snapshot() : null; persist(); }
+const newEndless = () => Game.endless(save.up * UPGRADE_BALLS);
 const resume = (mode) => start(new Game(structuredClone(save.runs[mode])));
 
 function chooseLevel(n) {
@@ -188,7 +231,7 @@ function win() {
 function lose() {
   const record = game.mode === 'endless' && game.turn > bestBefore;
   if (record) { sfx.win(); view.party(); } else sfx.lose();
-  const again = () => start(game.mode === 'endless' ? Game.endless() : Game.level(game.level));
+  const again = () => start(game.mode === 'endless' ? newEndless() : Game.level(game.level));
   const b = [['Intentar de nuevo', 'alt', again], ['Menú', 'flat', () => show('menu')]];
   if (!game.revived && save.coins >= PRICE.revive) b.unshift([`Seguir por ${PRICE.revive} monedas`, 'main', () => {
     save.coins -= PRICE.revive; game.revive(); view.drop = 0; events(); saveRun(); refresh();
@@ -254,7 +297,7 @@ function frame(now) {
   const dt = Math.min(0.05, (now - last) / 1000 || 0); last = now;
   if (screen !== 'game' || !game || !view.k) return;
   if (!paused) { game.update(dt); events(); }
-  view.draw(game, dt, aim, SKINS.find((s) => s.id === save.skin).color);
+  view.draw(game, dt, aim, skinColor(), save.trail);
 }
 requestAnimationFrame(frame);
 
@@ -262,7 +305,7 @@ requestAnimationFrame(frame);
 document.addEventListener('pointerup', unlock);
 document.addEventListener('click', unlock);
 $('playLevel').onclick = () => { sfx.tap(); save.runs.level ? resume('level') : start(Game.level(nextLevel())); };
-$('playEndless').onclick = () => { sfx.tap(); save.runs.endless ? resume('endless') : start(Game.endless()); };
+$('playEndless').onclick = () => { sfx.tap(); save.runs.endless ? resume('endless') : start(newEndless()); };
 $('toLevels').onclick = () => show('levels');
 $('toDaily').onclick = () => show('daily');
 $('toShop').onclick = () => show('shop');
@@ -270,7 +313,7 @@ $('toSettings').onclick = () => show('settings');
 for (const b of document.querySelectorAll('.back')) b.onclick = () => show('menu');
 $('pause').onclick = () => modal('Pausa', 'Tu partida se guarda sola después de cada tiro.', [
   ['Seguir', 'main', () => {}],
-  ['Empezar de nuevo', 'flat', () => start(game.mode === 'endless' ? Game.endless() : Game.level(game.level))],
+  ['Empezar de nuevo', 'flat', () => start(game.mode === 'endless' ? newEndless() : Game.level(game.level))],
   ['Menú', 'flat', () => show('menu')]]);
 $('dbl').onclick = () => { if (game.phase !== 'aim' || game.dbl || save.coins < PRICE.dbl) return; save.coins -= PRICE.dbl; game.dbl = true; sfx.ball(); saveRun(); refresh(); };
 $('zap').onclick = () => { if (game.phase !== 'aim' || save.coins < PRICE.zap || !game.cells.some(isSolid)) return; save.coins -= PRICE.zap; combo = 0; save.coins += game.zap(); events(); if (game.phase === 'aim') saveRun(); refresh(); };
@@ -286,7 +329,7 @@ $('loadCode').onclick = () => {
   const d = importCode($('code').value);
   if (!d) return toast('Ese código no es válido. Pégalo completo.');
   modal('¿Recuperar este progreso?', `${d.stars.length} niveles, ${d.coins} monedas y récord en la ola ${d.best}.\nReemplazará lo que hay en este teléfono.`, [
-    ['Recuperar', 'main', () => { save = d; setSound(save.sound); persist(); $('code').value = ''; show('menu'); toast('Progreso recuperado'); }], ['Cancelar', 'flat', () => {}]]);
+    ['Recuperar', 'main', () => { save = d; setSound(save.sound); applyTheme(); persist(); $('code').value = ''; show('menu'); toast('Progreso recuperado'); }], ['Cancelar', 'flat', () => {}]]);
 };
 document.addEventListener('visibilitychange', () => { if (!document.hidden) refresh(); if (document.hidden) { dropAim(); if (screen === 'game' && game?.phase === 'fly' && !paused) $('pause').onclick(); } });
 
@@ -300,4 +343,5 @@ if ('serviceWorker' in navigator && location.protocol === 'https:') {
   navigator.serviceWorker.addEventListener('controllerchange', () => { if (first) return; updateReady = true; if (screen === 'menu') location.reload(); });
   navigator.serviceWorker.register('sw.js', { updateViaCache: 'none' }).catch(() => {});
 }
+applyTheme();
 show('menu');

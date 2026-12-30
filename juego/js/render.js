@@ -79,7 +79,25 @@ export class Renderer {
   hit(cell) { this.pulse.set(cell, 1); }
   bump(n) { if (!calm.matches) this.shake = Math.min(14, this.shake + n); }
 
-  draw(game, dt, aim, skin) {
+  // Estela de una bola: pts va de la posición más vieja a la más nueva.
+  static trail(x, kind, pts, color) {
+    const n = pts.length;
+    if (n < 2 || kind === 'nada') return;
+    if (kind === 'linea') {
+      x.strokeStyle = color; x.lineCap = 'round';
+      for (let i = 1; i < n; i++) { x.globalAlpha = 0.45 * i / n; x.lineWidth = R * 1.5 * i / n; x.beginPath(); x.moveTo(...pts[i - 1]); x.lineTo(...pts[i]); x.stroke(); }
+    } else {
+      x.fillStyle = color;
+      pts.forEach(([a, b], i) => {
+        const k = (i + 1) / n;
+        if (kind === 'cometa') { x.globalAlpha = 0.4 * k; x.beginPath(); x.arc(a, b, R * k, 0, TAU); x.fill(); }
+        else { x.globalAlpha = k; const s = 3 + 5 * k, w = 9 * (1 - k); x.fillRect(a + w * Math.sin(i * 7.3 + a) - s / 2, b + w * Math.cos(i * 5.1 + b) - s / 2, s, s); }
+      });
+    }
+    x.globalAlpha = 1;
+  }
+
+  draw(game, dt, aim, skin, trail = 'nada') {
     const x = this.cx;
     this.t += dt;
     this.drop = Math.abs(this.drop) < 0.005 ? 0 : this.drop * Math.exp(-dt * 13);
@@ -123,8 +141,15 @@ export class Renderer {
       game.preview(aim).forEach(([a, b], i, all) => { x.globalAlpha = 0.9 - 0.7 * i / all.length; x.beginPath(); x.arc(a, b, 5.5, 0, TAU); x.fill(); });
       x.globalAlpha = 1;
     }
+    const hue = (i) => (skin === 'rainbow' ? `hsl(${(i * 24 + this.t * 90) % 360} 95% 68%)` : skin);
+    // Solo las primeras 60 bolas llevan estela, para que siga fluido.
+    if (trail !== 'nada') game.flying.slice(0, 60).forEach((b, i) => {
+      const p = b.trail ||= [];
+      p.push([b.x, b.y]); if (p.length > 9) p.shift();
+      if (!b.back) Renderer.trail(x, trail, p, hue(i));
+    });
     game.flying.forEach((b, i) => {
-      x.fillStyle = skin === 'rainbow' ? `hsl(${(i * 24 + this.t * 90) % 360} 95% 68%)` : skin;
+      x.fillStyle = hue(i);
       x.beginPath(); x.arc(b.x, b.y, R, 0, TAU); x.fill();
     });
     const wait = game.phase === 'fly' ? game.toFire : game.balls * (game.dbl ? 2 : 1);

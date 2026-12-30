@@ -1,17 +1,8 @@
 // Guardado: todo el progreso vive en el teléfono (localStorage).
 import { cleanDaily } from './daily.js';
+import { SHELVES, UPGRADE_PRICES } from './shop.js';
 
 const KEY = 'brickblast.save.v1', BACKUP = 'brickblast.save.bak';
-export const SKINS = [
-  { id: 'crema', name: 'Crema', color: '#fff4d6', price: 0 },
-  { id: 'menta', name: 'Menta', color: '#5ff0c4', price: 60 },
-  { id: 'cielo', name: 'Cielo', color: '#6cc8ff', price: 60 },
-  { id: 'mango', name: 'Mango', color: '#ffb02e', price: 120 },
-  { id: 'cereza', name: 'Cereza', color: '#ff5470', price: 120 },
-  { id: 'lima', name: 'Lima', color: '#c6f432', price: 200 },
-  { id: 'chicle', name: 'Chicle', color: '#ff8ad8', price: 200 },
-  { id: 'arcoiris', name: 'Arcoíris', color: 'rainbow', price: 500 },
-];
 const int = (v, d = 0) => (Number.isFinite(v) && v >= 0 ? Math.floor(v) : d);
 
 function validRun(r) {
@@ -22,11 +13,16 @@ function validRun(r) {
 
 export function clean(d) {
   d = d && typeof d === 'object' ? d : {};
-  const skins = SKINS.map((s) => s.id).filter((id) => id === 'crema' || (Array.isArray(d.skins) && d.skins.includes(id)));
+  // Lo comprado de cada estante; el primer artículo siempre es gratis.
+  const shop = {};
+  for (const [own, use, items] of SHELVES) {
+    shop[own] = items.map((i) => i.id).filter((id, n) => n === 0 || (Array.isArray(d[own]) && d[own].includes(id)));
+    shop[use] = shop[own].includes(d[use]) ? d[use] : items[0].id;
+  }
   return {
     coins: int(d.coins), best: int(d.best), broken: int(d.broken),
     stars: Array.isArray(d.stars) ? d.stars.slice(0, 9999).map((s) => Math.max(1, Math.min(3, int(s, 1)))) : [],
-    skins, skin: skins.includes(d.skin) ? d.skin : 'crema',
+    ...shop, up: Math.min(UPGRADE_PRICES.length, int(d.up)),
     sound: d.sound !== false, seenHelp: !!d.seenHelp,
     fast: !!d.fast,
     seen: ['x', 'laser', 'k'].filter((k) => Array.isArray(d.seen) && d.seen.includes(k)),
@@ -55,7 +51,7 @@ const hash = (s) => { let h = 2166136261; for (let i = 0; i < s.length; i++) h =
 
 // El código lleva monedas, estrellas, récord y colores; no la partida a medias.
 export function exportCode(d) {
-  const body = btoa(JSON.stringify({ coins: d.coins, best: d.best, broken: d.broken, stars: d.stars, skins: d.skins, skin: d.skin, sound: d.sound, seenHelp: true, fast: d.fast, seen: d.seen, daily: d.daily }));
+  const body = btoa(JSON.stringify({ coins: d.coins, best: d.best, broken: d.broken, stars: d.stars, skins: d.skins, skin: d.skin, trails: d.trails, trail: d.trail, themes: d.themes, theme: d.theme, up: d.up, sound: d.sound, seenHelp: true, fast: d.fast, seen: d.seen, daily: d.daily }));
   return `BB1.${hash(body)}.${body}`;
 }
 
