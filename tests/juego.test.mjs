@@ -14,6 +14,9 @@ import { play, run } from './bot.mjs';
 const solo = (cells, extra = {}) => new Game({ mode: 'level', level: 1, turn: 1, balls: 1, launchX: 350, cells, queue: [], ref: 5, revived: false, dbl: false, ...extra });
 const b = (c, r, hp, t = 'b') => ({ c, r, t, hp, max: hp });
 
+// Código real de una versión anterior.
+const OLD_CODE = 'BB1.nu1cwp.eyJjb2lucyI6NjQwLCJiZXN0Ijo0MCwiYnJva2VuIjowLCJzdGFycyI6WzMsMywzLDMsMywzLDMsMywzLDMsMywzLDMsMywzLDMsMywzLDMsMywzLDMsMywzLDMsMywzLDMsMywzXSwic2tpbnMiOlsiY3JlbWEiXSwic2tpbiI6ImNyZW1hIiwidHJhaWxzIjpbIm5hZGEiXSwidHJhaWwiOiJuYWRhIiwidGhlbWVzIjpbIm5vY2hlIiwiZmllc3RhIiwic2VsdmEiXSwidGhlbWUiOiJzZWx2YSIsInVwIjowLCJhbGJ1bSI6MCwiY29tYm8iOjAsImFjaCI6eyJsZXZlbHMiOjAsInN0YXJzIjowLCJicm9rZW4iOjAsImJlc3QiOjAsImJvc3MiOjAsImNvbWJvIjowLCJzdHJlYWsiOjAsInNob3AiOjB9LCJzb3VuZCI6dHJ1ZSwibXVzaWMiOmZhbHNlLCJzZWVuSGVscCI6dHJ1ZSwiZmFzdCI6ZmFsc2UsInNlZW4iOltdLCJkYWlseSI6eyJkYXkiOiIiLCJnaWZ0RGF5IjoiIiwic3RyZWFrIjowLCJwcm9nIjp7ImJyb2tlbiI6MCwid2lucyI6MCwiaXRlbXMiOjAsImNvbWJvIjowLCJ3YXZlIjowfSwiY2xhaW1lZCI6W119fQ==';
+
 test('un tiro recto rompe el ladrillo y gana', () => { const g = solo([b(3, 3, 1)]); play(g, Math.PI / 2); assert.equal(g.phase, 'won'); });
 test('un ladrillo en la última fila es derrota y se puede continuar una vez', () => {
   const g = solo([b(0, 8, 50)]); play(g, 1.2); assert.equal(g.phase, 'over');
@@ -171,6 +174,17 @@ test('martillo: rompe uno, explota bombas, abre cofres y no toca al jefe', () =>
   assert.equal(g.smash(4, 4), 0); assert.equal(g.phase, 'won');
   g = solo([b(3, 3, 9, 'x'), b(2, 3, 5), b(6, 6, 9, 'k')]); g.smash(3, 3); assert.deepEqual(g.cells.map((c) => c.t), ['k']); assert.equal(g.smash(6, 6), 5);
   g = Game.level(10); const hp = g.boss.hp; assert.equal(g.smash(3, 1), -1); assert.equal(g.boss.hp, hp);
+});
+test('código corto: conserva todo, cabe en poco y se lee dentro de un mensaje', () => {
+  const own = Object.fromEntries(SHELVES.map(([o, , i]) => [o, i.map((x) => x.id)]));
+  const d = clean({ ...own, skin: 'lima', trail: 'cometa', theme: 'selva', coins: 9999, best: 120, broken: 50000, combo: 31, up: 5, album: 2, stars: Array.from({ length: 200 }, (_, i) => 1 + i % 3), sound: false, music: true, fast: true, seenHelp: true, seen: ['x', 'laser', 'B'], ach: { broken: 3, shop: 1 }, daily: { day: '2027-01-05', giftDay: '2027-01-04', streak: 12, prog: { broken: 80, wins: 2, items: 9, combo: 14, wave: 33 }, claimed: [0, 2] } });
+  const c = exportCode(d); assert.deepEqual(importCode(c), d); assert.ok(c.length < 420, String(c.length));
+  assert.deepEqual(importCode(`Mi progreso de Brick Blast: ${c.slice(0, 60)}\n ${c.slice(60)} ¡saludos!`), d);
+  for (const n of [0, 1, 2, 3, 4]) { const e = clean({ stars: Array(n).fill(2), seenHelp: true }); assert.deepEqual(importCode(exportCode(e)), e); }
+  assert.equal(importCode(c.slice(0, -5)), null); assert.equal(importCode(c.replace('_b', '_c')), null);
+});
+test('los códigos antiguos siguen sirviendo', () => {
+  const r = importCode(OLD_CODE); assert.equal(r.coins, 640); assert.equal(r.stars.length, 30); assert.deepEqual(r.themes, ['noche', 'fiesta', 'selva']); assert.equal(r.theme, 'selva');
 });
 test('los retos siempre tienen láseres y huecos', () => { for (let n = 5; n <= 500; n += 10) { const g = Game.level(n); assert.ok(g.cells.filter((c) => 'hv'.includes(c.t)).length >= 3); assert.ok(g.cells.filter(isSolid).length <= 23); assert.equal(new Set(g.cells.map((c) => c.r * 7 + c.c)).size, g.cells.length); } });
 test('200 niveles válidos y siempre iguales', () => { for (let n = 1; n <= 200; n++) { const l = buildLevel(n); assert.deepEqual(l, buildLevel(n)); assert.ok(l.rows.some((r) => r.some(isSolid))); } });

@@ -18,7 +18,7 @@
 <body>
 <div id="app">
   <section class="screen" id="menu">
-    <div class="topline"><span class="coins"><i></i><b data-coins>0</b></span><button class="icon" id="toSettings" aria-label="Ajustes">⚙︎</button></div>
+    <div class="topline"><span class="coins"><i></i><b data-coins>0</b></span><button class="icon" id="toSettings" aria-label="Ajustes">⚙︎<b class="dotmark" id="backupDot" hidden></b></button></div>
     <h1 aria-label="Brick Blast"><span aria-hidden="true"><b>B</b><b>R</b><b>I</b><b>C</b><b>K</b></span><span aria-hidden="true"><b>B</b><b>L</b><b>A</b><b>S</b><b>T</b></span></h1>
     <div class="stack">
       <button class="btn main" id="playLevel"><strong>Jugar</strong><small id="levelInfo"></small></button>
@@ -73,9 +73,12 @@
       </ul>
       <h3>Copia de seguridad</h3>
       <p>El progreso se guarda solo en este teléfono. Copia tu código y guárdalo en Notas para recuperarlo en otro dispositivo.</p>
+      <p id="backupInfo"></p>
       <button class="btn main" id="copyCode">Copiar mi código</button>
+      <button class="btn flat" id="shareCode" hidden>Enviar mi código</button>
       <label for="code">¿Ya tienes un código? Pégalo aquí</label>
       <textarea id="code" rows="4" autocomplete="off" autocapitalize="off" autocorrect="off" spellcheck="false"></textarea>
+      <button class="btn flat" id="pasteCode" hidden>Pegar</button>
       <button class="btn alt" id="loadCode">Recuperar progreso</button>
     </div>
   </section>

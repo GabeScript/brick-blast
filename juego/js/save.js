@@ -29,7 +29,7 @@ export function clean(d) {
     fast: !!d.fast,
     seen: ['x', 'laser', 'k', 'B', 'tiros', 'ataque', 'baja', 'dibujo'].filter((k) => Array.isArray(d.seen) && d.seen.includes(k)),
     album: Math.min(ALBUM_PRIZES.length, int(d.album)),
-    combo: int(d.combo), ach: cleanAch(d.ach),
+    backupAt: int(d.backupAt), combo: int(d.combo), ach: cleanAch(d.ach),
     daily: cleanDaily(d.daily),
     runs: { endless: validRun(d.runs?.endless) ? d.runs.endless : null, level: validRun(d.runs?.level) ? d.runs.level : null },
   };
@@ -54,14 +54,73 @@ export function store(data) {
 
 const hash = (s) => { let h = 2166136261; for (let i = 0; i < s.length; i++) h = Math.imul(h ^ s.charCodeAt(i), 16777619); return (h >>> 0).toString(36); };
 
-// El código lleva monedas, estrellas, récord y colores; no la partida a medias.
-export function exportCode(d) {
-  const body = btoa(JSON.stringify({ coins: d.coins, best: d.best, broken: d.broken, stars: d.stars, skins: d.skins, skin: d.skin, trails: d.trails, trail: d.trail, themes: d.themes, theme: d.theme, up: d.up, album: d.album, combo: d.combo, ach: d.ach, sound: d.sound, music: d.music, seenHelp: true, fast: d.fast, seen: d.seen, daily: d.daily }));
-  return `BB1.${hash(body)}.${body}`;
+// ---------- Código de respaldo ----------
+// Lleva todo el progreso menos la partida a medias. Formato: BB2.control.campos;
+// Campos separados por "_", cada uno con una letra delante. No cambies letras ya usadas.
+const ABC = 'ABCDEFGHIJKLMNOPQRSTUVWXYZabcdefghijklmnopqrstuvwxyz0123456789~-';
+const DAILY_KEYS = ['broken', 'wins', 'items', 'combo', 'wave'];
+const ACH_KEYS = ['levels', 'stars', 'broken', 'best', 'boss', 'combo', 'streak', 'shop'];
+const num = (s) => parseInt(s || '0', 36);
+const day = (s) => (s ? `${s.slice(0, 4)}-${s.slice(4, 6)}-${s.slice(6, 8)}` : '');
+
+// Tres estrellas (de 0 a 3 cada una) caben en un carácter.
+function packStars(stars) {
+  let out = '';
+  for (let i = 0; i < stars.length; i += 3) out += ABC[stars[i] * 16 + (stars[i + 1] || 0) * 4 + (stars[i + 2] || 0)];
+  return out;
+}
+function unpackStars(text) {
+  const all = [...text].flatMap((ch) => { const v = ABC.indexOf(ch); return [v >> 4, (v >> 2) & 3, v & 3]; });
+  while (all.length && !all.at(-1)) all.pop();
+  return all;
 }
 
+export function exportCode(d) {
+  const f = [];
+  const put = (key, value) => { if (value) f.push(key + value); };
+  [['c', d.coins], ['b', d.best], ['r', d.broken], ['m', d.combo], ['u', d.up], ['a', d.album]].forEach(([k, v]) => put(k, v && v.toString(36)));
+  put('s', packStars(d.stars));
+  SHELVES.forEach(([own, use, items], i) => {
+    put('xyz'[i], d[own].filter((id) => items.find((it) => it.id === id).price).join('.'));
+    if (d[use] !== items[0].id) put('XYZ'[i], d[use]);
+  });
+  put('f', `${+d.sound}${+d.music}${+d.fast}`);
+  put('v', d.seen.join('.'));
+  if (Object.values(d.ach).some(Boolean)) put('l', ACH_KEYS.map((k) => d.ach[k]).join(''));
+  const q = d.daily;
+  if (q.day) put('d', [q.day.replaceAll('-', ''), q.giftDay.replaceAll('-', ''), q.streak.toString(36), ...DAILY_KEYS.map((k) => q.prog[k].toString(36)), q.claimed.join('')].join('.'));
+  const body = f.join('_');
+  return `BB2.${hash(body)}.${body};`;
+}
+
+function readFields(body) {
+  const d = { seenHelp: true };
+  const list = (v) => v.split('.');
+  for (const part of body.split('_')) {
+    const k = part[0], v = part.slice(1), shelf = 'xyz'.indexOf(k), used = 'XYZ'.indexOf(k);
+    const plain = { c: 'coins', b: 'best', r: 'broken', m: 'combo', u: 'up', a: 'album' }[k];
+    if (plain) d[plain] = num(v);
+    else if (k === 's') d.stars = unpackStars(v);
+    else if (shelf >= 0) d[SHELVES[shelf][0]] = list(v);
+    else if (used >= 0) d[SHELVES[used][1]] = v;
+    else if (k === 'f') { d.sound = v[0] === '1'; d.music = v[1] === '1'; d.fast = v[2] === '1'; }
+    else if (k === 'v') d.seen = list(v);
+    else if (k === 'l') d.ach = Object.fromEntries(ACH_KEYS.map((a, i) => [a, +v[i] || 0]));
+    else if (k === 'd') {
+      const [now, gift, streak, a, b, c, e, g, claimed = ''] = list(v);
+      d.daily = { day: day(now), giftDay: day(gift), streak: num(streak), prog: Object.fromEntries([a, b, c, e, g].map((x, i) => [DAILY_KEYS[i], num(x)])), claimed: [...claimed].map(Number) };
+    }
+  }
+  return d;
+}
+
+// Acepta el código suelto, partido en líneas o dentro de un mensaje.
 export function importCode(text) {
-  const [v, h, body] = String(text).replace(/\s+/g, '').split('.');
-  if (v !== 'BB1' || !body || hash(body) !== h) return null;
-  try { return clean(JSON.parse(atob(body))); } catch { return null; }
+  const t = String(text).replace(/\s+/g, '');
+  try {
+    const m = t.match(/BB2\.([0-9a-z]+)\.([^;]*);/);
+    if (m) return hash(m[2]) === m[1] ? clean(readFields(m[2])) : null;
+    const old = t.match(/BB1\.([0-9a-z]+)\.([A-Za-z0-9+/=]+)/);
+    return old && hash(old[2]) === old[1] ? clean(JSON.parse(atob(old[2]))) : null;
+  } catch { return null; }
 }

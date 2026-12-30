@@ -25,6 +25,7 @@ h1 b:nth-child(2){--c:#93d94e!important}h1 b:nth-child(3){--c:var(--sun)!importa
 .stack{display:flex;flex-direction:column;gap:12px}
 .pair{display:grid;grid-template-columns:repeat(3,1fr);gap:10px}
 .pair .btn{position:relative;padding-left:4px;padding-right:4px;font-size:17px}
+.icon{position:relative}.dotmark{position:absolute;top:-3px;right:-3px;width:14px;height:14px;border-radius:50%;background:var(--coral)}
 #badge{position:absolute;top:-7px;right:-4px;min-width:24px;height:24px;border-radius:12px;background:var(--coral);color:var(--ink);font-size:14px;line-height:24px}
 .task{display:grid;grid-template-columns:1fr auto;align-items:center;gap:10px 14px;padding:16px;border-radius:18px;background:var(--bg2)}
 .task strong{font-weight:800}.task small{display:block;color:var(--soft);font-size:14px;font-weight:600}

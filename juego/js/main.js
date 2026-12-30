@@ -33,6 +33,7 @@ function show(name) {
   if (name === 'game') resize();
 }
 
+const newLevels = () => save.stars.length - save.backupAt;
 const nextLevel = () => save.stars.length + 1;
 
 function refresh() {
@@ -40,6 +41,7 @@ function refresh() {
   for (const e of document.querySelectorAll('[data-coins]')) e.textContent = save.coins;
   if (screen === 'menu') {
     const n = pending(save.daily) + readyAch(save).length;
+    $('backupDot').hidden = newLevels() < 10;
     $('badge').hidden = !n; $('badge').textContent = n;
     const run = save.runs.level;
     $('levelInfo').textContent = run ? `Continuar nivel ${run.level}` : `Nivel ${nextLevel()}`;
@@ -49,6 +51,8 @@ function refresh() {
   else if (screen === 'album') drawAlbum();
   else if (screen === 'shop') drawShop();
   else if (screen === 'settings') {
+    $('backupInfo').hidden = newLevels() < 1;
+    $('backupInfo').textContent = `${newLevels() === 1 ? 'Has superado 1 nivel' : `Has superado ${newLevels()} niveles`} desde tu última copia.`;
     $('music').textContent = `Música: ${save.music ? 'activada' : 'desactivada'}`;
     $('sound').textContent = `Efectos: ${save.sound ? 'activado' : 'desactivado'}`;
     $('stats').textContent = `Niveles: ${save.stars.length} · Estrellas: ${save.stars.reduce((a, b) => a + b, 0)} · Ladrillos rotos: ${save.broken} · Mejor tiro: ${save.combo} ladrillos · Récord infinito: ola ${save.best}`;
@@ -441,16 +445,25 @@ $('fast').onclick = () => { save.fast = !save.fast; game.speed = save.fast ? 4 :
 $('recall').onclick = () => game.recall();
 $('sound').onclick = () => { save.sound = !save.sound; setSound(save.sound); unlock(); sfx.tap(); persist(); refresh(); };
 $('music').onclick = () => { save.music = !save.music; setMusic(save.music); unlock(); sfx.tap(); persist(); refresh(); };
+const backedUp = () => { save.backupAt = save.stars.length; persist(); refresh(); };
 $('copyCode').onclick = async () => {
   const code = exportCode(save);
-  try { await navigator.clipboard.writeText(code); toast('Código copiado'); }
+  try { await navigator.clipboard.writeText(code); toast('Código copiado. Guárdalo en Notas'); backedUp(); }
   catch { $('code').value = code; $('code').select(); toast('Cópialo del recuadro de abajo'); }
+};
+$('shareCode').hidden = !navigator.share;
+$('shareCode').onclick = async () => {
+  try { await navigator.share({ text: `Mi progreso de Brick Blast: ${exportCode(save)}` }); backedUp(); } catch { /* cancelado */ }
+};
+$('pasteCode').hidden = !navigator.clipboard?.readText;
+$('pasteCode').onclick = async () => {
+  try { $('code').value = await navigator.clipboard.readText(); } catch { toast('Mantén pulsado el recuadro y elige Pegar'); }
 };
 $('loadCode').onclick = () => {
   const d = importCode($('code').value);
   if (!d) return toast('Ese código no es válido. Pégalo completo.');
   modal('¿Recuperar este progreso?', `${d.stars.length} niveles, ${d.coins} monedas y récord en la ola ${d.best}.\nReemplazará lo que hay en este teléfono.`, [
-    ['Recuperar', 'main', () => { save = d; setSound(save.sound); setMusic(save.music); applyTheme(); persist(); $('code').value = ''; show('menu'); toast('Progreso recuperado'); }], ['Cancelar', 'flat', () => {}]]);
+    ['Recuperar', 'main', () => { save = d; save.backupAt = save.stars.length; setSound(save.sound); setMusic(save.music); applyTheme(); persist(); $('code').value = ''; show('menu'); toast('Progreso recuperado'); }], ['Cancelar', 'flat', () => {}]]);
 };
 document.addEventListener('visibilitychange', () => { if (document.hidden) sleep(); else { wake(); refresh(); } if (document.hidden) { dropAim(); if (screen === 'game' && game?.phase === 'fly' && !paused) $('pause').onclick(); } });
 
